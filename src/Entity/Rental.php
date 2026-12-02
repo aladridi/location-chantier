@@ -2,6 +2,7 @@
 namespace App\Entity;
 
 use App\Entity\Enum\RentalStatus;
+use App\Entity\Enum\Currency;
 use App\Attribute\Table;
 use App\Attribute\Column;
 use App\Attribute\Id;
@@ -35,8 +36,17 @@ class Rental
     #[Column('total_price')]
     private float $totalPrice;
 
+    #[Column('currency')]
+    private Currency $currency = Currency::EUR;
+
     #[Column('status')]
     private RentalStatus $status;
+
+    #[Column('is_scheduled')]
+    private bool $isScheduled = false;
+
+    #[Column('commission_basis_points')]
+    private ?int $commissionBasisPoints = null;
 
     #[Column('penalty_amount')]
     private float $penaltyAmount = 0;
@@ -61,14 +71,19 @@ class Rental
         float $totalPrice,
         RentalStatus $status = RentalStatus::PENDING,
         ?string $notes = null,
-        ?User $renter = null
+        ?User $renter = null,
+        bool $isScheduled = false,
+        ?int $commissionBasisPoints = null
     ) {
         $this->client = $client;
         $this->renter = $renter;
+        $this->isScheduled = $isScheduled;
+        $this->commissionBasisPoints = $commissionBasisPoints;
         $this->equipment = $equipment;
         $this->startDate = $startDate;
         $this->endDate = $endDate;
         $this->totalPrice = $totalPrice;
+        $this->currency = $equipment->getCurrency();
         $this->status = $status;
         $this->notes = $notes;
         $this->createdAt = new \DateTimeImmutable();
@@ -87,6 +102,7 @@ class Rental
     public function getStartDate(): \DateTimeImmutable { return $this->startDate; }
     public function getEndDate(): \DateTimeImmutable { return $this->endDate; }
     public function getTotalPrice(): float { return $this->totalPrice; }
+    public function getCurrency(): Currency { return $this->currency; }
     public function getStatus(): RentalStatus { return $this->status; }
     public function getPenaltyAmount(): float { return $this->penaltyAmount; }
     public function getReturnedAt(): ?\DateTimeImmutable { return $this->returnedAt; }
@@ -94,8 +110,43 @@ class Rental
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
 
+    public function getCommissionBreakdown(): ?array
+    {
+        if ($this->commissionBasisPoints === null) {
+            return null;
+        }
+
+        $totalMinor = $this->currency->minorAmount($this->totalPrice);
+        $platformMinor = intdiv($totalMinor * $this->commissionBasisPoints + 5000, 10000);
+        $unit = $this->currency->minorPerUnit();
+
+        $breakdown = [
+            'rate_basis_points' => $this->commissionBasisPoints,
+            'platform_amount_minor' => $platformMinor,
+            'owner_amount_minor' => $totalMinor - $platformMinor,
+        ];
+        if ($unit === 100) {
+            $breakdown['platform_amount_cents'] = $platformMinor;
+            $breakdown['owner_amount_cents'] = $totalMinor - $platformMinor;
+        }
+
+        return $breakdown;
+    }
+
     public function getStatusLabel(): string {
-        return $this->status->getLabel();
+        return $this->isScheduled && $this->status === RentalStatus::ACTIVE && $this->startDate > new \DateTimeImmutable()
+            ? 'Réservée'
+            : $this->status->getLabel();
+    }
+
+    public function isScheduled(): bool
+    {
+        return $this->isScheduled;
+    }
+
+    public function canBeReturned(): bool
+    {
+        return $this->status->canBeReturned() && (!$this->isScheduled || $this->startDate <= new \DateTimeImmutable());
     }
 
     public function getDurationInDays(): int {
@@ -173,7 +224,7 @@ class Rental
 
         if ($wasOverdue) {
             $days = (new \DateTimeImmutable())->diff($this->endDate)->days;
-            $this->penaltyAmount = $this->totalPrice * 0.10 * $days;
+            $this->penaltyAmount = round($this->totalPrice * 0.10 * $days, $this->currency->decimals());
         }
 
         return $this;
@@ -220,10 +271,11 @@ class Rental
             'end_date' => $this->endDate->format('Y-m-d H:i:s'),
             'duration_in_days' => $this->getDurationInDays(),
             'total_price' => $this->totalPrice,
+            'currency' => $this->currency->value,
             'penalty_amount' => $this->penaltyAmount,
             'total_with_penalties' => $this->totalPrice + $this->penaltyAmount,
             'status' => $this->status->value,
-            'status_label' => $this->status->getLabel(),
+            'status_label' => $this->getStatusLabel(),
             'is_active' => $this->isActive(),
             'is_returned' => $this->isReturned(),
             'is_overdue' => $this->isOverdue(),

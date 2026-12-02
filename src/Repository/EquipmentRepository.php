@@ -230,6 +230,12 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             $params[] = $criteria['exclude_owner_id'];
         }
 
+        if (!empty($criteria['published'])) {
+            $conditions[] = 'c.is_active = 1 AND EXISTS (
+                SELECT 1 FROM equipment_listings l WHERE l.equipment_id = e.id AND l.published = 1
+            )';
+        }
+
         // ✅ Gérer la recherche textuelle
         if (!empty($criteria['search'])) {
             $conditions[] = "(e.name LIKE ? OR c.name LIKE ?)";
@@ -386,6 +392,7 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             category_id = :category_id,
             serial_number = :serial_number,
             daily_rate = :daily_rate,
+            currency = :currency,
             available = :available,
             last_maintenance = :last_maintenance
         WHERE id = :id";
@@ -396,6 +403,7 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
                 'category_id' => $categoryId,
                 'serial_number' => $equipment->getSerialNumber(),
                 'daily_rate' => $equipment->getDailyRate(),
+                'currency' => $equipment->getCurrency()->value,
                 'available' => $equipment->isAvailable() ? 1 : 0,
                 'last_maintenance' => $equipment->getLastMaintenance()?->format('Y-m-d H:i:s'),
             ]);
@@ -408,6 +416,7 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             category_id,
             serial_number,
             daily_rate,
+            currency,
             available,
             last_maintenance,
             owner_id
@@ -418,6 +427,7 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             :category_id,
             :serial_number,
             :daily_rate,
+            :currency,
             :available,
             :last_maintenance,
             :owner_id
@@ -428,6 +438,7 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             'category_id' => $categoryId,
             'serial_number' => $equipment->getSerialNumber(),
             'daily_rate' => $equipment->getDailyRate(),
+            'currency' => $equipment->getCurrency()->value,
             'available' => $equipment->isAvailable() ? 1 : 0,
             'last_maintenance' => $equipment->getLastMaintenance()?->format('Y-m-d H:i:s'),
             'owner_id' => $equipment->getOwnerId(),

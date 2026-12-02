@@ -3,7 +3,7 @@
     <h1 class="h3 mb-4"><i class="bi bi-speedometer2 me-2"></i>Dashboard</h1>
 
     <div class="row g-4 mb-4">
-      <div class="col-md-3" v-for="stat in stats" :key="stat.label">
+      <div class="col-md-4" v-for="stat in stats" :key="stat.label">
         <div class="card" :class="stat.colorClass">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-center">
@@ -21,14 +21,41 @@
       </div>
     </div>
 
+    <section class="mb-4" aria-labelledby="booking-amounts-title">
+      <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
+        <h2 id="booking-amounts-title" class="h5 mb-0">Montants des réservations</h2>
+        <div class="d-flex align-items-center gap-2">
+          <label for="dashboard-currency">Devise</label>
+          <select id="dashboard-currency" v-model="currency" class="form-select form-select-sm">
+            <option value="TND">TND</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </div>
+      </div>
+      <div class="row g-3">
+        <div v-for="metric in bookingMetrics" :key="metric.label" class="col-md-4">
+          <div class="card h-100">
+            <div class="card-body">
+              <div class="text-muted mb-2">{{ metric.label }}</div>
+              <div class="fs-4 fw-semibold">{{ metric.value }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p v-if="bookingsWithoutCommission" class="small mb-0 mt-2">
+        {{ bookingsWithoutCommission }} {{ bookingsWithoutCommission === 1 ? 'réservation sans taux enregistré' : 'réservations sans taux enregistré' }}.
+        Le volume inclut ces réservations. La répartition utilise les taux enregistrés.
+      </p>
+    </section>
+
     <div class="row g-4">
       <div class="col-md-8">
         <div class="card">
           <div class="card-header bg-white">
-            <h5 class="card-title mb-0"><i class="bi bi-graph-up me-2"></i>Revenus mensuels</h5>
+            <h5 class="card-title mb-0"><i class="bi bi-graph-up me-2"></i>Montants par mois de réservation</h5>
           </div>
           <div class="card-body">
-            <canvas ref="revenueChart" height="250"></canvas>
+            <canvas ref="revenueChart" height="250" role="img" aria-label="Volume réservé et commissions prévues par mois"></canvas>
           </div>
         </div>
       </div>
@@ -65,10 +92,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useEquipmentStore } from '../stores/equipment'
 import { useRentalStore } from '../stores/rental'
 import Chart from 'chart.js/auto'
+import { formatMoney, minorPerUnit } from '../money'
 
 const equipmentStore = useEquipmentStore()
 const rentalStore = useRentalStore()
@@ -76,14 +104,15 @@ const rentalStore = useRentalStore()
 const stats = ref([])
 const recentRentals = ref([])
 const revenueChart = ref(null)
+const currency = ref('TND')
 let chartInstance = null
 
 onMounted(async () => {
   await Promise.all([
     equipmentStore.fetchStats(),
-    rentalStore.fetchStats(),
+    rentalStore.fetchStats(currency.value),
     rentalStore.fetchRecent(5),
-    rentalStore.fetchMonthlyRevenue()
+    rentalStore.fetchMonthlyBookingAmounts(currency.value)
   ])
 
   const equipmentStats = equipmentStore.stats
@@ -107,14 +136,6 @@ onMounted(async () => {
       subIcon: 'bi-exclamation-triangle'
     },
     {
-      label: 'Chiffre d\'affaires',
-      value: formatPrice(rentalStats.total_revenue || 0),
-      icon: 'bi-euro',
-      colorClass: 'bg-warning text-dark',
-      subtext: `${rentalStats.total_rentals || 0} locations`,
-      subIcon: 'bi-calendar'
-    },
-    {
       label: 'Maintenance',
       value: equipmentStats.needs_maintenance || 0,
       icon: 'bi-gear',
@@ -125,20 +146,23 @@ onMounted(async () => {
   ]
 
   recentRentals.value = rentalStore.recent || []
-  createChart()
 })
 
-watch(() => rentalStore.monthlyRevenue, () => {
-  createChart()
-})
+const matchingStats = computed(() => rentalStore.stats.currency === currency.value ? rentalStore.stats : {})
+const bookingsWithoutCommission = computed(() => Number(matchingStats.value.bookings_without_commission || 0))
+const displayMinorAmount = amount => formatMoney(amount / minorPerUnit(currency.value), currency.value)
 
-const formatPrice = (price) => {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0
-  }).format(price)
-}
+const bookingMetrics = computed(() => {
+  const stats = matchingStats.value
+  const hasBookingTotals = stats.booking_amount_minor !== undefined
+  const canShowSplit = hasBookingTotals
+    && (bookingsWithoutCommission.value === 0 || Number(stats.confirmed_bookings) > bookingsWithoutCommission.value)
+  return [
+    { label: 'Volume réservé', value: hasBookingTotals ? displayMinorAmount(stats.booking_amount_minor) : '—' },
+    { label: 'Commissions prévues', value: canShowSplit ? displayMinorAmount(stats.platform_commission_minor) : '—' },
+    { label: 'Part des propriétaires', value: canShowSplit ? displayMinorAmount(stats.owner_share_minor) : '—' }
+  ]
+})
 
 const createChart = () => {
   if (chartInstance) {
@@ -146,38 +170,43 @@ const createChart = () => {
     chartInstance = null
   }
 
-  const monthlyData = rentalStore.monthlyRevenue || []
-  if (monthlyData.length === 0) return
+  const monthlyData = rentalStore.monthlyBookingAmounts
+  if (monthlyData[0]?.currency !== currency.value) return
 
   const labels = monthlyData.map(item => item.month)
-  const values = monthlyData.map(item => parseFloat(item.revenue))
+  const commissionAmounts = monthlyData.map(item =>
+    Number(item.bookings_without_commission) > 0
+      && Number(item.bookings_without_commission) === Number(item.confirmed_bookings)
+      ? null
+      : Number(item.platform_commission_minor) / minorPerUnit(currency.value)
+  )
 
   if (revenueChart.value) {
     chartInstance = new Chart(revenueChart.value, {
       type: 'bar',
       data: {
         labels: labels,
-        datasets: [{
-          label: 'Revenus (€)',
-          data: values,
-          backgroundColor: 'rgba(13, 110, 253, 0.6)',
-          borderColor: 'rgba(13, 110, 253, 1)',
-          borderWidth: 1
-        }]
+        datasets: [
+          {
+            label: 'Volume réservé',
+            data: monthlyData.map(item => Number(item.booking_amount_minor) / minorPerUnit(currency.value)),
+            backgroundColor: 'rgba(13, 110, 253, 0.7)'
+          },
+          {
+            label: 'Commissions prévues',
+            data: commissionAmounts,
+            backgroundColor: 'rgba(25, 135, 84, 0.8)'
+          }
+        ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: false
-          }
-        },
         scales: {
           y: {
             beginAtZero: true,
             ticks: {
-              callback: (value) => value.toLocaleString('fr-FR') + ' €'
+              callback: (value) => formatMoney(value, currency.value)
             }
           }
         }
@@ -185,4 +214,9 @@ const createChart = () => {
     })
   }
 }
+watch(currency, async (selected) => {
+  await Promise.all([rentalStore.fetchStats(selected), rentalStore.fetchMonthlyBookingAmounts(selected)])
+})
+watch([() => rentalStore.monthlyBookingAmounts, currency], createChart, { flush: 'post' })
+onBeforeUnmount(() => chartInstance?.destroy())
 </script>

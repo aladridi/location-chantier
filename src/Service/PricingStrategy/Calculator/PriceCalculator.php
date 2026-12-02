@@ -3,11 +3,12 @@ namespace App\Service\PricingStrategy\Calculator;
 
 use App\Entity\Equipment;
 use App\Service\PricingStrategy\PricingStrategyInterface;
+use App\Service\PricingStrategy\SeasonalPricing;
+use DateTimeImmutable;
 
 class PriceCalculator
 {
     private array $strategies = [];
-    private ?PricingStrategyInterface $defaultStrategy = null;
 
     public function __construct(iterable $strategies)
     {
@@ -18,52 +19,42 @@ class PriceCalculator
         }
     }
 
-    public function calculate(Equipment $equipment, int $days, ?string $strategyType = null): PriceBreakdown
-    {
+    public function calculate(
+        Equipment $equipment,
+        int $days,
+        ?string $strategyType = null,
+        ?DateTimeImmutable $pickupDate = null
+    ): PriceBreakdown {
+        $strategies = $this->strategies;
+        if ($pickupDate !== null) {
+            $strategies = array_map(
+                static fn ($strategy) => $strategy instanceof SeasonalPricing ? $strategy->forDate($pickupDate) : $strategy,
+                $strategies
+            );
+        }
+        $best = null;
+        foreach ($strategies as $strategy) {
+            if (($strategyType && $strategy->getType() !== $strategyType) || !$strategy->isApplicable($equipment, $days)) {
+                continue;
+            }
 
-        $strategy = $this->selectStrategy($equipment, $days, $strategyType);
-
-        if (!$strategy) {
-            throw new \RuntimeException('Aucune stratégie de tarification applicable');
+            $breakdown = $strategy->calculateWithBreakdown($equipment, $days);
+            if ($strategyType) {
+                return $breakdown;
+            }
+            if ($best === null || $breakdown->getFinalPrice() < $best->getFinalPrice()) {
+                $best = $breakdown;
+            }
         }
 
-        return $strategy->calculateWithBreakdown($equipment, $days);
+        return $best ?? throw new \RuntimeException(
+            $strategyType ? "Stratégie {$strategyType} non applicable" : 'Aucune stratégie de tarification applicable'
+        );
     }
 
     public function calculatePrice(Equipment $equipment, int $days, ?string $strategyType = null): float
     {
-        $breakdown = $this->calculate($equipment, $days, $strategyType);
-        return $breakdown->getFinalPrice();
-    }
-
-    private function selectStrategy(Equipment $equipment, int $days, ?string $strategyType = null): ?PricingStrategyInterface
-    {
-        // Si un type spécifique est demandé
-
-        if ($strategyType) {
-            foreach ($this->strategies as $strategy) {
-                if ($strategy->getType() === $strategyType && $strategy->isApplicable($equipment, $days)) {
-                    return $strategy;
-                }
-            }
-            throw new \RuntimeException("Stratégie {$strategyType} non applicable");
-        }
-
-        // Sélection automatique de la meilleure stratégie
-        $bestStrategy = null;
-        $bestPrice = PHP_FLOAT_MAX;
-
-        foreach ($this->strategies as $strategy) {
-            if ($strategy->isApplicable($equipment, $days)) {
-                $price = $strategy->calculatePrice($equipment, $days);
-                if ($price < $bestPrice) {
-                    $bestPrice = $price;
-                    $bestStrategy = $strategy;
-                }
-            }
-        }
-
-        return $bestStrategy;
+        return $this->calculate($equipment, $days, $strategyType)->getFinalPrice();
     }
 
     public function compareStrategies(Equipment $equipment, int $days): array

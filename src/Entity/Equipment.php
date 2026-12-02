@@ -1,6 +1,7 @@
 <?php
 namespace App\Entity;
 use App\Entity\Category;
+use App\Entity\Enum\Currency;
 use App\Attribute\Table;
 use App\Attribute\Column;
 use App\Attribute\Id;
@@ -21,6 +22,8 @@ class Equipment
     private Category $category;
     #[Column('daily_rate')]
     private float $dailyRate;
+    #[Column('currency')]
+    private Currency $currency = Currency::EUR;
     #[Column('available')]
     private bool $available = true;
     #[Column('last_maintenance')]
@@ -38,10 +41,12 @@ class Equipment
         ?\DateTimeImmutable $lastMaintenance = null,
         ?string $serialNumber = null,
         ?int $ownerId = null,
+        Currency $currency = Currency::EUR,
     ) {
         $this->ownerId = $ownerId;
         $this->setName($name);
         $this->category = $category;
+        $this->currency = $currency;
         $this->setDailyRate($dailyRate);
         $this->available = $available;
         $this->lastMaintenance = $lastMaintenance ?? new \DateTimeImmutable();
@@ -55,6 +60,7 @@ class Equipment
     public function getName(): string { return $this->name; }
     public function getCategory(): Category { return $this->category; }
     public function getDailyRate(): float { return $this->dailyRate; }
+    public function getCurrency(): Currency { return $this->currency; }
     public function isAvailable(): bool { return $this->available; }
     public function getLastMaintenance(): ?\DateTimeImmutable { return $this->lastMaintenance; }
     public function getSerialNumber(): ?string { return $this->serialNumber; }
@@ -87,10 +93,15 @@ class Equipment
         return $this;
     }
 
-    public function setDailyRate(float $rate): self {
+    public function setDailyRate(float $rate, ?Currency $currency = null): self {
         if ($rate < 0) {
             throw new \InvalidArgumentException('Le taux journalier ne peut pas être négatif');
         }
+        $currency = $currency ?? $this->currency;
+        if (!is_finite($rate) || $rate >= 100000000 || abs($rate - round($rate, $currency->decimals())) > 0.00000001) {
+            throw new \InvalidArgumentException('Le tarif journalier est invalide pour cette devise.');
+        }
+        $this->currency = $currency;
         $this->dailyRate = $rate;
         return $this;
     }
@@ -178,6 +189,7 @@ class Equipment
             'category_icon' => $this->category->getIcon(),
             'category_color' => $this->category->getColor(),
             'daily_rate' => $this->dailyRate,
+            'currency' => $this->currency->value,
             'effective_daily_rate' => $this->getEffectiveDailyRate(),
             'available' => $this->available,
             'status' => $this->getStatus(),
@@ -191,11 +203,13 @@ class Equipment
 
     public function __toString(): string {
         return sprintf(
-            '%s (#%d) - %s - %.2f€/jour',
+            '%s (#%d) - %s - %.*f %s/jour',
             $this->name,
             $this->id ?? 0,
             $this->category->getName(),
-            $this->getEffectiveDailyRate()
+            $this->currency->decimals(),
+            $this->getEffectiveDailyRate(),
+            $this->currency->value
         );
     }
 }

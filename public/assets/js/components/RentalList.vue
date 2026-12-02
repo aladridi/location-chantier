@@ -2,7 +2,7 @@
   <div>
     <div class="d-flex justify-content-between align-items-center mb-4">
       <h1 class="h3"><i class="bi bi-clock-history me-2"></i>Locations</h1>
-      <router-link to="/rentals/create" class="btn btn-primary">
+      <router-link to="/catalog" class="btn btn-primary">
         <i class="bi bi-plus-circle me-2"></i>Nouvelle location
       </router-link>
     </div>
@@ -47,7 +47,7 @@
                 <span class="text-muted">→</span> {{ formatDate(rental.end_date) }}
               </small>
             </td>
-            <td>{{ formatPrice(rental.total_price) }}</td>
+            <td>{{ formatMoney(rental.total_price, rental.currency) }}</td>
             <td>
                                 <span class="badge" :class="getStatusBadge(rental.status)">
                                     {{ rental.status_label }}
@@ -58,7 +58,7 @@
                 <router-link :to="'/rentals/' + rental.id" class="btn btn-outline-primary">
                   <i class="bi bi-eye"></i>
                 </router-link>
-                <button v-if="rental.can_manage && ['active', 'overdue'].includes(rental.status)"
+                <button v-if="rental.can_return"
                         class="btn btn-outline-success"
                         @click="returnRental(rental)">
                   <i class="bi bi-arrow-return-left"></i>
@@ -74,6 +74,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../money'
 import { ref, onMounted, computed } from 'vue'
 import { useRentalStore } from '../stores/rental'
 
@@ -89,13 +90,6 @@ onMounted(async () => {
 const formatDate = (date) => {
   if (!date) return '-'
   return new Date(date).toLocaleDateString('fr-FR')
-}
-
-const formatPrice = (price) => {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR'
-  }).format(price)
 }
 
 const getStatusBadge = (status) => {

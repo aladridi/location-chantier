@@ -43,6 +43,11 @@ try {
             if ($sql === false) {
                 throw new RuntimeException("Impossible de lire $version.");
             }
+            if ($version === '0001_schema.sql'
+                && !$pdo->query("SHOW COLLATION WHERE Collation = 'utf8mb4_0900_ai_ci'")->fetchColumn()
+            ) {
+                $sql = str_replace('utf8mb4_0900_ai_ci', 'utf8mb4_unicode_ci', $sql);
+            }
             foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
                 $pdo->exec($statement);
             }

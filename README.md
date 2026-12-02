@@ -110,6 +110,8 @@ composer migrate
 
 Les migrations versionnées créent le schéma et les catégories de départ. Sur une base existante, sauvegardez-la avant la migration vers InnoDB. Les anciens équipements restent sans propriétaire jusqu’à leur attribution par l’exploitant. Les anciennes locations restent accessibles aux administrateurs et conservent leur lien avec la fiche client.
 
+Sur une autre machine, installez les dépendances avec `composer install` et `npm install`, puis configurez le fichier `.env` pour la base MySQL de cette machine. Les migrations sont dans Git. Les données locales, les comptes et les images déjà téléversées nécessitent une copie séparée de la base et du dossier `public/uploads/` si vous souhaitez retrouver le même environnement.
+
 En développement, lancez aussi npm run dev dans un second terminal. La configuration APP_ENV=dev charge les ressources depuis Vite. Pour servir le build compilé, lancez npm run build et configurez APP_ENV=prod.
 
 ### Comptes de la plateforme

@@ -54,6 +54,27 @@ class RentalTest extends TestCase
         $this->assertTrue($rental->isActive());
     }
 
+    public function testCommissionRoundsHalfACentAndPreservesTheTotal(): void
+    {
+        $start = new \DateTimeImmutable();
+        $rental = new Rental(
+            $this->client,
+            $this->equipment,
+            $start,
+            $start->modify('+1 day'),
+            0.05,
+            commissionBasisPoints: 1000
+        );
+
+        $this->assertSame([
+            'rate_basis_points' => 1000,
+            'platform_amount_minor' => 1,
+            'owner_amount_minor' => 4,
+            'platform_amount_cents' => 1,
+            'owner_amount_cents' => 4,
+        ], $rental->getCommissionBreakdown());
+    }
+
     public function testRentalConfirmation(): void
     {
         $rental = new Rental(

@@ -76,6 +76,37 @@ class UserRepository extends AbstractRepository
         return array_map([$this, 'hydrate'], $results);
     }
 
+    public function findOwners(int $limit, int $offset): array
+    {
+        return $this->db->query(
+            "SELECT u.id, u.username, u.email, u.active, u.commission_basis_points, COUNT(e.id) AS equipment_count
+             FROM users u
+             JOIN equipment e ON e.owner_id = u.id
+             GROUP BY u.id, u.username, u.email, u.active, u.commission_basis_points
+             ORDER BY u.username, u.id
+             LIMIT $limit OFFSET $offset"
+        );
+    }
+
+    public function ownsEquipment(int $userId): bool
+    {
+        return (bool) $this->db->query('SELECT id FROM equipment WHERE owner_id = ? LIMIT 1', [$userId]);
+    }
+
+    public function updateCommission(int $ownerId, ?int $basisPoints): void
+    {
+        $this->db->execute('UPDATE users SET commission_basis_points = ? WHERE id = ?', [$basisPoints, $ownerId]);
+    }
+
+    /** Read the current rate within the reservation transaction. */
+    public function lockCommission(int $ownerId): ?int
+    {
+        $row = $this->db->query('SELECT commission_basis_points FROM users WHERE id = ? LOCK IN SHARE MODE', [$ownerId])[0] ?? [];
+        $rate = $row['commission_basis_points'] ?? null;
+
+        return $rate === null ? null : (int) $rate;
+    }
+
     public function updatePassword(int $id, string $passwordHash): void
     {
         $sql = "UPDATE {$this->tableName} SET password_hash = :password, updated_at = NOW() WHERE id = :id";

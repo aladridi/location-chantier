@@ -18,6 +18,7 @@ use App\Repository\EquipmentImageRepository;
 
 // Services
 use App\Service\RentalService;
+use App\Repository\CatalogRepository;
 use App\Service\ImageService;
 use App\Service\Auth\AuthService;
 use App\Service\Auth\PasswordHasher;
@@ -159,13 +160,17 @@ return function (Container $container) {
     // ============================================
     // 7. SERVICE PRINCIPAL
     // ============================================
+    $container->set(CatalogRepository::class, fn ($c) => new CatalogRepository($c->get(DatabaseInterface::class)));
+
     $container->set(RentalService::class, function ($c) {
         return new RentalService(
             $c->get(EquipmentRepository::class),
             $c->get(RentalRepository::class),
             $c->get(PriceCalculator::class),
             $c->get(EventDispatcher::class),
-            $c->get(DatabaseInterface::class)
+            $c->get(DatabaseInterface::class),
+            $c->get(CatalogRepository::class),
+            $c->get(UserRepository::class)
         );
     });
 

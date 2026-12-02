@@ -2,6 +2,7 @@
 namespace App\Service\PricingStrategy\Promotion;
 
 use App\Entity\Equipment;
+use App\Entity\Enum\Currency;
 
 class FixedDiscountPromotion implements PromotionInterface
 {
@@ -10,7 +11,8 @@ class FixedDiscountPromotion implements PromotionInterface
         private string $description,
         private float $amount,
         private ?int $minDays = null,
-        private ?float $minPrice = null
+        private ?float $minPrice = null,
+        private ?Currency $currency = null
     ) {}
 
     public function calculateDiscount(Equipment $equipment, int $days, float $currentPrice): float
@@ -28,7 +30,7 @@ class FixedDiscountPromotion implements PromotionInterface
             return false;
         }
 
-        return true;
+        return $this->currency === null || $equipment->getCurrency() === $this->currency;
     }
 
     public function getLabel(): string

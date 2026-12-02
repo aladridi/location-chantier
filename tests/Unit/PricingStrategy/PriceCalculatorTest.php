@@ -175,37 +175,25 @@ class PriceCalculatorTest extends TestCase
 
     public function testAutomaticBestStrategySelection(): void
     {
-        // À 3 jours, la stratégie volume applique 10 % de réduction :
-        // 450 € - 10 % = 405 €. Elle est moins chère que le tarif journalier.
-        $price = $this->calculator->calculatePrice(
-            $this->equipment,
-            3
-        );
+        $pickup = new \DateTimeImmutable('2027-07-01');
+        $short = $this->calculator->calculate($this->equipment, 3, pickupDate: $pickup);
+        $weekly = $this->calculator->calculate($this->equipment, 7, pickupDate: $pickup);
 
-        $this->assertEquals(405.00, $price);
-
-        $price7 = $this->calculator->calculatePrice(
-            $this->equipment,
-            7
-        );
-
-        $dailyPrice7 = 150 * 7;
-
-        $this->assertLessThan($dailyPrice7, $price7);
+        $this->assertSame(405.0, $short->getFinalPrice());
+        $this->assertSame('weekly', $weekly->getStrategy());
+        $this->assertSame(803.25, $weekly->getFinalPrice());
     }
-
 
     public function testSeasonalPricing(): void
     {
         $breakdown = $this->calculator->calculate(
             $this->equipment,
             5,
-            'seasonal'
+            'seasonal',
+            new \DateTimeImmutable('2027-01-10')
         );
 
-        $this->assertEquals('seasonal', $breakdown->getStrategy());
-        $this->assertEquals(675.00, $breakdown->getFinalPrice());
+        $this->assertSame('seasonal', $breakdown->getStrategy());
+        $this->assertSame(573.75, $breakdown->getFinalPrice());
     }
-
-
 }

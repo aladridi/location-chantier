@@ -4,9 +4,11 @@ namespace App\Controller;
 use App\Core\Http\Request;
 use App\Core\Http\Response;
 use App\Entity\Rental;
+use App\Entity\Enum\Currency;
 use App\Entity\User;
 use App\Service\RentalService;
 use App\Repository\EquipmentRepository;
+use App\Repository\CatalogRepository;
 use App\Service\PricingStrategy\Calculator\PriceCalculator;
 
 class RentalController
@@ -14,7 +16,8 @@ class RentalController
     public function __construct(
         private RentalService $rentalService,
         private EquipmentRepository $equipmentRepo,
-        private PriceCalculator $priceCalculator
+        private PriceCalculator $priceCalculator,
+        private CatalogRepository $catalog
     ) {}
 
     public function list(Request $request): Response
@@ -96,7 +99,7 @@ class RentalController
             return (new Response())->json(['error' => 'Équipement ou durée invalide'], 400);
         }
         $equipment = $this->equipmentRepo->find($equipmentId);
-        if (!$equipment?->getOwnerId()) {
+        if (!$equipment?->getOwnerId() || !$this->catalog->findPublic($equipmentId)) {
             return (new Response())->json(['error' => 'Équipement non trouvé'], 404);
         }
 
@@ -145,8 +148,13 @@ class RentalController
     // ✅ AJOUT DE LA MÉTHODE stats()
     public function stats(Request $request): Response
     {
+        $currency = $this->requestedCurrency($request);
+        if ($currency === null) {
+            return (new Response())->json(['error' => 'Devise invalide.'], 400);
+        }
+
         try {
-            $stats = $this->rentalService->getStatistics();
+            $stats = $this->rentalService->getStatistics($currency);
 
             return (new Response())->json([
                 'success' => true,
@@ -176,7 +184,7 @@ class RentalController
                     'end_date' => $r->getEndDate()->format('Y-m-d H:i:s'),
                     'date_range' => $r->getFormattedDateRange(),
                     'status' => $r->getStatus()->value,
-                    'status_label' => $r->getStatus()->getLabel(),
+                    'status_label' => $r->getStatusLabel(),
                     'total_price' => $r->getTotalPrice(),
                 ], $rentals)
             ]);
@@ -203,6 +211,32 @@ class RentalController
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    public function monthlyBookingAmounts(Request $request): Response
+    {
+        $months = filter_var($request->get('months', 12), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 24],
+        ]);
+        if ($months === false) {
+            return (new Response())->json(['error' => 'Choisis une période de 1 à 24 mois.'], 400);
+        }
+
+        $currency = $this->requestedCurrency($request);
+        if ($currency === null) {
+            return (new Response())->json(['error' => 'Devise invalide.'], 400);
+        }
+        return (new Response())->json([
+            'success' => true,
+            'data' => $this->rentalService->getMonthlyBookingAmounts($months, $currency),
+        ]);
+    }
+
+    private function requestedCurrency(Request $request): ?Currency
+    {
+        $currency = $request->get('currency', Currency::EUR->value);
+
+        return is_string($currency) ? Currency::tryFrom($currency) : null;
     }
 
     // ✅ AJOUT DE LA MÉTHODE return()
@@ -236,6 +270,10 @@ class RentalController
     {
         $data = $rental->toArray();
         $data['can_manage'] = $this->canManage($rental, $user);
+        $data['can_return'] = $data['can_manage'] && $rental->canBeReturned();
+        if ($data['can_manage']) {
+            $data['commission'] = $rental->getCommissionBreakdown();
+        }
         if (!$user->isAdmin()) {
             unset($data['client'], $data['equipment']['serial_number']);
         }

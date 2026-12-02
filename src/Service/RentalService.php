@@ -3,13 +3,18 @@ namespace App\Service;
 
 use App\Entity\Equipment;
 use App\Entity\Rental;
+use App\Entity\RentalPeriod;
 use App\Entity\Client;
 use App\Entity\User;
 use App\Entity\Enum\RentalStatus;
+use App\Entity\Enum\Currency;
 use App\Core\Database\DatabaseInterface;
 use App\Repository\EquipmentRepository;
 use App\Repository\RentalRepository;
+use App\Repository\CatalogRepository;
+use App\Repository\UserRepository;
 use App\Service\PricingStrategy\Calculator\PriceCalculator;
+use App\Service\PricingStrategy\Calculator\PriceBreakdown;
 use App\Core\EventDispatcher\EventDispatcherInterface;
 
 class RentalService
@@ -19,7 +24,9 @@ class RentalService
         private RentalRepository $rentalRepo,
         private PriceCalculator $priceCalculator,
         private EventDispatcherInterface $eventDispatcher,
-        private ?DatabaseInterface $database = null
+        private ?DatabaseInterface $database = null,
+        private ?CatalogRepository $catalog = null,
+        private ?UserRepository $users = null
     ) {}
 
     public function rent(Client $client, int $equipmentId, int $days, ?string $strategyType = null): Rental
@@ -82,23 +89,34 @@ class RentalService
             if (!$equipment || !$equipment->getOwnerId() || $equipment->getOwnerId() === $renter->getId()) {
                 throw new \DomainException('Ce matériel ne peut pas être loué depuis ce compte');
             }
-            if (!$equipment->isAvailable() || $equipment->needsMaintenance() || $this->rentalRepo->hasOpenRental($equipmentId)) {
-                throw new \DomainException('Matériel indisponible');
+            if ($this->catalog && !$this->catalog->findPublic($equipmentId)) {
+                throw new \DomainException('Annonce introuvable.');
             }
-            try {
-                $breakdown = $this->priceCalculator->calculate($equipment, $days, $strategy);
-            } catch (\RuntimeException $error) {
-                throw new \DomainException('Aucun tarif applicable pour cette durée', previous: $error);
+            if ($days < 1) {
+                throw new \DomainException('La durée doit être positive.');
             }
             $start = new \DateTimeImmutable();
+            $period = new RentalPeriod($start, $start->modify("+{$days} days"));
+            if (
+                !$equipment->isAvailable() || $equipment->needsMaintenance()
+                || $this->rentalRepo->hasOpenRental($equipmentId, immediateOnly: $this->catalog !== null)
+                || $this->catalog?->hasRentalOverlap($equipmentId, $period)
+                || $this->catalog?->hasBlockOverlap($equipmentId, $period)
+            ) {
+                throw new \DomainException('Matériel indisponible');
+            }
+            $breakdown = $this->calculatePrice($equipment, $days, $strategy);
+            $currency = $equipment->getCurrency();
+            $price = $this->priceInMinorUnits($breakdown, $currency);
             $rental = new Rental(
                 null,
                 $equipment,
                 $start,
-                $start->modify("+{$days} days"),
-                $breakdown->getFinalPrice(),
+                $period->end,
+                $price / $currency->minorPerUnit(),
                 RentalStatus::ACTIVE,
-                renter: $renter
+                renter: $renter,
+                commissionBasisPoints: $this->users?->lockCommission($equipment->getOwnerId())
             );
             $equipment->markAsRented();
             $this->equipmentRepo->save($equipment);
@@ -113,6 +131,101 @@ class RentalService
         return $rental;
     }
 
+    public function quoteReservation(User $renter, int $equipmentId, RentalPeriod $period): array
+    {
+        $equipment = $this->bookableEquipment($renter, $equipmentId, $period, $this->equipmentRepo->find($equipmentId));
+        $breakdown = $this->calculatePrice($equipment, $period->days(), pickupDate: $period->start);
+        $currency = $equipment->getCurrency();
+        $price = $this->priceInMinorUnits($breakdown, $currency);
+        $quote = [
+            'days' => $period->days(),
+            'currency' => $currency->value,
+            'amount_minor' => $price,
+            'total_price' => $price / $currency->minorPerUnit(),
+        ];
+        if ($currency === Currency::EUR) {
+            $quote['price_cents'] = $price;
+        }
+
+        return $quote;
+    }
+
+    public function reserveForDates(User $renter, int $equipmentId, RentalPeriod $period, int $quotedAmount, Currency $quotedCurrency = Currency::EUR): Rental
+    {
+        $database = $this->database ?? throw new \LogicException('Database required for marketplace rentals');
+        $database->beginTransaction();
+        try {
+            $equipment = $this->bookableEquipment($renter, $equipmentId, $period, $this->equipmentRepo->lockForRental($equipmentId));
+            $breakdown = $this->calculatePrice($equipment, $period->days(), pickupDate: $period->start);
+            $currency = $equipment->getCurrency();
+            $price = $this->priceInMinorUnits($breakdown, $currency);
+            if ($currency !== $quotedCurrency || $price !== $quotedAmount) {
+                throw new \DomainException('Le tarif a changé. Recalcule le prix avant de confirmer.');
+            }
+
+            $rental = new Rental(
+                null,
+                $equipment,
+                $period->start,
+                $period->end,
+                $price / $currency->minorPerUnit(),
+                RentalStatus::ACTIVE,
+                renter: $renter,
+                isScheduled: true,
+                commissionBasisPoints: $this->users?->lockCommission($equipment->getOwnerId())
+            );
+            $this->rentalRepo->save($rental);
+            $database->commit();
+        } catch (\Throwable $error) {
+            $database->rollback();
+            throw $error;
+        }
+
+        $this->eventDispatcher->dispatch('rental.created', ['rental' => $rental, 'breakdown' => $breakdown]);
+        return $rental;
+    }
+
+    private function bookableEquipment(User $renter, int $equipmentId, RentalPeriod $period, ?Equipment $equipment): Equipment
+    {
+        $catalog = $this->catalog ?? throw new \LogicException('Catalog required for dated reservations');
+        if (!$equipment?->getOwnerId() || !$catalog->findPublic($equipmentId)) {
+            throw new \OutOfBoundsException('Annonce introuvable.');
+        }
+        if ($equipment->getOwnerId() === $renter->getId()) {
+            throw new \DomainException('Tu ne peux pas réserver ton propre matériel.');
+        }
+        if (!$equipment->isAvailable() || $equipment->needsMaintenance()
+            || $catalog->hasRentalOverlap($equipmentId, $period) || $catalog->hasBlockOverlap($equipmentId, $period)
+        ) {
+            throw new \DomainException('Le matériel est indisponible sur ces dates.');
+        }
+
+        return $equipment;
+    }
+
+    private function calculatePrice(
+        Equipment $equipment,
+        int $days,
+        ?string $strategy = null,
+        ?\DateTimeImmutable $pickupDate = null
+    ): PriceBreakdown {
+        try {
+            return $this->priceCalculator->calculate($equipment, $days, $strategy, $pickupDate);
+        } catch (\RuntimeException $error) {
+            throw new \DomainException('Aucun tarif applicable pour cette durée', previous: $error);
+        }
+    }
+
+    private function priceInMinorUnits(PriceBreakdown $breakdown, Currency $currency): int
+    {
+        $total = $breakdown->getFinalPrice();
+        if (!is_finite($total) || $total < 0 || $total >= 100000000) {
+            throw new \DomainException('Le montant dépasse la limite de réservation.');
+        }
+
+        return $currency->minorAmount($total);
+    }
+
     private function returnMarketplaceRental(Rental $rental): Rental
     {
         $database = $this->database ?? throw new \LogicException('Database required for marketplace rentals');
@@ -120,12 +233,12 @@ class RentalService
         try {
             $equipment = $this->equipmentRepo->lockForRental($rental->getEquipment()->getId());
             $currentRental = $this->rentalRepo->find($rental->getId());
-            if (!$equipment || !$currentRental || !$currentRental->getStatus()->canBeReturned()) {
+            if (!$equipment || !$currentRental || !$currentRental->canBeReturned()) {
                 throw new \DomainException('Cette location ne peut pas être retournée');
             }
             $currentRental->return();
             $this->rentalRepo->save($currentRental);
-            if (!$equipment->needsMaintenance()) {
+            if (!$currentRental->isScheduled() && !$equipment->needsMaintenance()) {
                 $equipment->setAvailable(true);
                 $this->equipmentRepo->save($equipment);
             }
@@ -164,6 +277,7 @@ class RentalService
         $comparison = $this->priceCalculator->compareStrategies($equipment, $days);
 
         return [
+            'currency' => $equipment->getCurrency()->value,
             'breakdown' => $breakdown->toArray(),
             'comparison' => $comparison,
             'best_price' => $breakdown->getFinalPrice(),
@@ -185,9 +299,9 @@ class RentalService
     }
 
     // ✅ AJOUT DE LA MÉTHODE getStatistics()
-    public function getStatistics(): array
+    public function getStatistics(Currency $currency = Currency::EUR): array
     {
-        return $this->rentalRepo->getStatistics();
+        return $this->rentalRepo->getStatistics($currency);
     }
 
     // ✅ AJOUT DE LA MÉTHODE getRecentRentals()
@@ -201,4 +315,10 @@ class RentalService
     {
         return $this->rentalRepo->getMonthlyRevenue($months);
     }
+
+    public function getMonthlyBookingAmounts(int $months, Currency $currency = Currency::EUR): array
+    {
+        return $this->rentalRepo->getMonthlyBookingAmounts($months, $currency);
+    }
+
 }

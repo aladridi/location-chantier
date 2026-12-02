@@ -21,7 +21,7 @@
               <select class="form-select" id="equipment_id" v-model="form.equipment_id" @change="estimatePrice" required>
                 <option value="">Sélectionner un équipement</option>
                 <option v-for="item in availableEquipment" :key="item.id" :value="item.id">
-                  {{ item.name }} - {{ formatPrice(item.daily_rate) }}/jour
+                  {{ item.name }} - {{ formatMoney(item.daily_rate, item.currency) }}/jour
                 </option>
               </select>
             </div>
@@ -61,7 +61,7 @@
                   <div v-else-if="estimation">
                     <p class="mb-1">
                       Prix estimé :
-                      <strong>{{ formatPrice(estimation.best_price) }}</strong>
+                      <strong>{{ formatMoney(estimation.best_price, estimation.currency) }}</strong>
                     </p>
                     <small class="text-muted">
                       Stratégie : {{ estimation.breakdown?.strategy || 'Automatique' }}
@@ -108,10 +108,24 @@
             <div class="col-md-6">
               <dl class="row">
                 <dt class="col-sm-4">Prix total</dt>
-                <dd class="col-sm-8"><strong>{{ formatPrice(rental.total_price) }}</strong></dd>
+                <dd class="col-sm-8"><strong>{{ formatMoney(rental.total_price, rental.currency) }}</strong></dd>
+
+                <template v-if="rental.commission">
+                  <dt class="col-sm-4">Commission plateforme</dt>
+                  <dd class="col-sm-8">
+                    {{ formatMoney(rental.commission.platform_amount_minor / minorPerUnit(rental.currency), rental.currency) }}
+                    <span class="text-muted">({{ formatCommissionRate(rental.commission.rate_basis_points / 10000) }})</span>
+                  </dd>
+                  <dt class="col-sm-4">Part propriétaire</dt>
+                  <dd class="col-sm-8">{{ formatMoney(rental.commission.owner_amount_minor / minorPerUnit(rental.currency), rental.currency) }}</dd>
+                </template>
+                <template v-else-if="rental.commission === null">
+                  <dt class="col-sm-4">Commission plateforme</dt>
+                  <dd class="col-sm-8 text-muted">Non définie à la réservation</dd>
+                </template>
 
                 <dt class="col-sm-4">Pénalités</dt>
-                <dd class="col-sm-8">{{ formatPrice(rental.penalty_amount || 0) }}</dd>
+                <dd class="col-sm-8">{{ formatMoney(rental.penalty_amount, rental.currency) }}</dd>
 
                 <dt class="col-sm-4">Statut</dt>
                 <dd class="col-sm-8">
@@ -122,7 +136,7 @@
 
                 <dt class="col-sm-4">Actions</dt>
                 <dd class="col-sm-8">
-                  <button v-if="rental.can_manage && ['active', 'overdue'].includes(rental.status)"
+                  <button v-if="rental.can_return"
                           class="btn btn-sm btn-success"
                           @click="returnRental">
                     <i class="bi bi-arrow-return-left me-2"></i>Retourner
@@ -138,6 +152,7 @@
 </template>
 
 <script setup>
+import { formatMoney, minorPerUnit } from '../money'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRentalStore } from '../stores/rental'
@@ -222,12 +237,10 @@ const formatDate = (date) => {
   return new Date(date).toLocaleDateString('fr-FR')
 }
 
-const formatPrice = (price) => {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR'
-  }).format(price || 0)
-}
+const formatCommissionRate = new Intl.NumberFormat('fr-FR', {
+  style: 'percent',
+  maximumFractionDigits: 2
+}).format
 
 const getStatusBadge = (status) => {
   const badges = {

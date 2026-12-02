@@ -1,6 +1,8 @@
 <?php
 namespace App\Service\PricingStrategy\Calculator;
 
+use App\Entity\Enum\Currency;
+
 class PriceBreakdown
 {
     private float $basePrice = 0;
@@ -11,6 +13,8 @@ class PriceBreakdown
     private string $strategy = '';
     private array $adjustments = [];
     private array $promotions = [];
+
+    public function __construct(private Currency $currency = Currency::EUR) {}
 
     public function setBasePrice(float $price): self
     {
@@ -127,17 +131,20 @@ class PriceBreakdown
 
     public function toArray(): array
     {
+        $decimals = $this->currency->decimals();
+
         return [
-            'base_price' => round($this->basePrice, 2),
-            'daily_rate' => round($this->dailyRate, 2),
+            'currency' => $this->currency->value,
+            'base_price' => round($this->basePrice, $decimals),
+            'daily_rate' => round($this->dailyRate, $decimals),
             'days' => $this->days,
             'strategy' => $this->strategy,
             'adjustments' => $this->adjustments,
-            'price_after_strategy' => round($this->priceAfterStrategy, 2),
+            'price_after_strategy' => round($this->priceAfterStrategy, $decimals),
             'promotions' => $this->promotions,
-            'total_discount' => round($this->getTotalDiscount(), 2),
+            'total_discount' => round($this->getTotalDiscount(), $decimals),
             'discount_percentage' => round($this->getDiscountPercentage(), 2),
-            'final_price' => round($this->finalPrice, 2),
+            'final_price' => round($this->finalPrice, $decimals),
         ];
     }
 }

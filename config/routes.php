@@ -5,6 +5,8 @@ use App\Controller\EquipmentController;
 use App\Controller\ClientController;
 use App\Controller\RentalController;
 use App\Controller\CategoryController;
+use App\Controller\CatalogController;
+use App\Controller\OwnerController;
 
 return function (Router $router) {
     // ============================================
@@ -15,6 +17,14 @@ return function (Router $router) {
     $router->addRoute('/api/auth/me', AuthApiController::class, 'me', 'GET');
     $router->addRoute('/api/auth/logout', AuthApiController::class, 'logout', 'POST');
 
+    $router->addRoute('/api/catalog', CatalogController::class, 'list', 'GET', 'public');
+    $router->addRoute('/api/catalog/{id}', CatalogController::class, 'show', 'GET', 'public');
+    $router->addRoute('/api/catalog/{id}/photos/{photoId}', CatalogController::class, 'photo', 'GET', 'public');
+    $router->addRoute('/api/catalog/{id}/quote', CatalogController::class, 'quote', 'POST');
+    $router->addRoute('/api/catalog/{id}/reservations', CatalogController::class, 'reserve', 'POST');
+    $router->addRoute('/api/equipment/{id}/listing', CatalogController::class, 'ownerListing', 'GET');
+    $router->addRoute('/api/equipment/{id}/listing', CatalogController::class, 'saveOwnerListing', 'PUT');
+
     // ============================================
     // API PROTÉGÉES
     // ============================================
@@ -24,6 +34,9 @@ return function (Router $router) {
     $router->addRoute('/api/equipment/{id}', EquipmentController::class, 'show', 'GET');
     $router->addRoute('/api/equipment/{id}', EquipmentController::class, 'update', 'PUT');
     $router->addRoute('/api/equipment/{id}', EquipmentController::class, 'delete', 'DELETE');
+
+    $router->addRoute('/api/owners', OwnerController::class, 'list', 'GET', 'admin');
+    $router->addRoute('/api/owners/{id}/commission', OwnerController::class, 'updateCommission', 'PUT', 'admin');
 
     $router->addRoute('/api/clients', ClientController::class, 'list', 'GET', 'admin');
     $router->addRoute('/api/clients/search', ClientController::class, 'search', 'GET', 'admin');
@@ -37,6 +50,7 @@ return function (Router $router) {
     $router->addRoute('/api/rentals/stats', RentalController::class, 'stats', 'GET', 'admin');
     $router->addRoute('/api/rentals/recent', RentalController::class, 'recent', 'GET', 'admin');
     $router->addRoute('/api/rentals/monthly-revenue', RentalController::class, 'monthlyRevenue', 'GET', 'admin');
+    $router->addRoute('/api/rentals/monthly-bookings', RentalController::class, 'monthlyBookingAmounts', 'GET', 'admin');
     $router->addRoute('/api/rentals', RentalController::class, 'create', 'POST');
     $router->addRoute('/api/rentals/{id}/return', RentalController::class, 'return', 'POST');
     $router->addRoute('/api/rentals/estimate', RentalController::class, 'estimate', 'GET');

@@ -8,6 +8,27 @@
     </div>
   </div>
 
+  <div v-else-if="$route.meta.catalog">
+    <header class="border-bottom bg-light">
+      <nav class="container d-flex flex-wrap gap-3 align-items-center justify-content-between py-3" aria-label="Navigation principale">
+        <router-link :to="{ name: 'catalog' }" class="text-dark fw-bold text-decoration-none">
+          <i class="bi bi-tools me-2" aria-hidden="true"></i>Location Chantier
+        </router-link>
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+          <template v-if="authStore.isAuthenticated">
+            <router-link :to="{ name: 'equipment' }">Mes équipements</router-link>
+            <router-link :to="{ name: 'rentals' }">Mes locations</router-link>
+          </template>
+          <template v-else>
+            <router-link :to="{ name: 'login', query: { redirect: $route.fullPath } }">Connexion</router-link>
+            <router-link :to="{ name: 'register', query: { redirect: $route.fullPath } }">Inscription</router-link>
+          </template>
+        </div>
+      </nav>
+    </header>
+    <router-view />
+  </div>
+
   <div v-else-if="!authStore.isAuthenticated">
     <router-view></router-view>
   </div>
@@ -22,7 +43,7 @@
         <div class="list-group list-group-flush my-3">
           <router-link
               v-if="authStore.isAdmin"
-              to="/"
+              to="/dashboard"
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"
           >
@@ -34,6 +55,14 @@
               active-class="active"
           >
             <i class="bi bi-tools me-2"></i>Mes équipements
+          </router-link>
+          <router-link
+              v-if="authStore.isAdmin"
+              :to="{ name: 'owners' }"
+              class="list-group-item list-group-item-action bg-transparent text-white"
+              active-class="active"
+          >
+            <i class="bi bi-person-badge me-2" aria-hidden="true"></i>Propriétaires
           </router-link>
           <router-link
               v-if="authStore.isAdmin"
@@ -51,11 +80,11 @@
             <i class="bi bi-clock-history me-2"></i>Locations
           </router-link>
           <router-link
-              to="/rentals/create"
+              to="/catalog"
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"
           >
-            <i class="bi bi-plus-circle me-2"></i>Nouvelle Location
+            <i class="bi bi-search me-2"></i>Catalogue public
           </router-link>
           <a href="#" class="list-group-item list-group-item-action bg-transparent text-warning"
              @click.prevent="handleLogout">
@@ -98,7 +127,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
@@ -121,9 +150,6 @@ const handleLogout = async () => {
   router.push('/login')
 }
 
-onMounted(async () => {
-  await authStore.checkAuth()
-})
 </script>
 
 <style scoped>
