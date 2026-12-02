@@ -4,6 +4,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 use App\Core\Container\Container;
 use App\Core\Http\Request;
 use App\Core\Http\Response;
+use App\Middleware\AuthMiddleware;
 
 // Chargement des variables d'environnement
 $dotenv = \Dotenv\Dotenv::createImmutable(__DIR__ . '/../');
@@ -29,6 +30,12 @@ $uri = strtok($request->getUri(), '?');
 
 // ✅ Si c'est une route API, on la traite normalement
 if (str_starts_with($uri, '/api/')) {
+    $site = $request->getHeaders()['SEC-FETCH-SITE'] ?? null;
+    if ($request->getMethod() !== 'GET' && in_array($site, ['cross-site', 'same-site'], true)) {
+        (new Response())->json(['error' => 'Origine de la requête non autorisée'], 403)->send();
+        exit;
+    }
+
     $route = $router->match($uri, $request->getMethod());
 
     if (!$route) {
@@ -39,30 +46,23 @@ if (str_starts_with($uri, '/api/')) {
     }
 
     $controllerClass = $route->getController();
-    $controller = $container->get($controllerClass);
     $method = $route->getMethod();
     $parameters = $route->getParameters();
 
     try {
-        $response = $controller->$method($request, ...$parameters);
-        if (!$response instanceof Response) {
-            $response = new Response($response);
-        }
+        $dispatch = static function (Request $request) use ($container, $controllerClass, $method, $parameters): Response {
+            $response = $container->get($controllerClass)->$method($request, ...$parameters);
+            return $response instanceof Response ? $response : new Response($response);
+        };
+        $response = $route->getAccess() === 'public'
+            ? $dispatch($request)
+            : $container->get(AuthMiddleware::class)->handleApi($request, $dispatch, $route->getAccess());
         $response->send();
-        exit;
-    } catch (\Exception $e) {
-        if ($_ENV['APP_DEBUG'] ?? false) {
-            $response = new Response(json_encode([
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]), 500);
-        } else {
-            $response = new Response('Internal Server Error', 500);
-        }
-        $response->setHeader('Content-Type', 'application/json');
-        $response->send();
-        exit;
+    } catch (\Throwable $error) {
+        error_log((string) $error);
+        (new Response())->json(['error' => 'Erreur interne'], 500)->send();
     }
+    exit;
 }
 
 // ✅ Pour toutes les autres routes, servir l'application Vue (SPA)

@@ -8,7 +8,12 @@ class SessionManager
     public function __construct()
     {
         if (session_status() === PHP_SESSION_NONE) {
-            session_start();
+            session_start([
+                'use_strict_mode' => 1,
+                'cookie_httponly' => 1,
+                'cookie_samesite' => 'Lax',
+                'cookie_secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            ]);
         }
     }
 

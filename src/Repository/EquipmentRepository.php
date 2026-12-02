@@ -188,6 +188,29 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
     /**
      * Recherche d'équipements avec critères avancés
      */
+    public function lockForRental(int $id): ?Equipment
+    {
+        $rows = $this->db->query('SELECT * FROM equipment WHERE id = ? FOR UPDATE', [$id]);
+        return $rows ? $this->hydrate($rows[0]) : null;
+    }
+
+    public function deleteWithoutRentalHistory(int $id): bool
+    {
+        $this->db->beginTransaction();
+        try {
+            $equipment = $this->lockForRental($id);
+            $rentals = $this->db->query('SELECT id FROM rentals WHERE equipment_id = ? LIMIT 1', [$id]);
+            if ($equipment && !$rentals) {
+                $this->delete($id);
+            }
+            $this->db->commit();
+            return !$rentals;
+        } catch (\Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+    }
+
     public function search(array $criteria, ?Criteria $pagination = null): array
     {
         $sql = "
@@ -197,6 +220,15 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
         ";
         $params = [];
         $conditions = [];
+
+        if (isset($criteria['owner_id'])) {
+            $conditions[] = 'e.owner_id = ?';
+            $params[] = $criteria['owner_id'];
+        }
+        if (isset($criteria['exclude_owner_id'])) {
+            $conditions[] = 'e.owner_id <> ?';
+            $params[] = $criteria['exclude_owner_id'];
+        }
 
         // ✅ Gérer la recherche textuelle
         if (!empty($criteria['search'])) {
@@ -377,7 +409,8 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             serial_number,
             daily_rate,
             available,
-            last_maintenance
+            last_maintenance,
+            owner_id
         )
         VALUES
         (
@@ -386,7 +419,8 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             :serial_number,
             :daily_rate,
             :available,
-            :last_maintenance
+            :last_maintenance,
+            :owner_id
         )";
 
         $this->db->execute($sql, [
@@ -396,7 +430,9 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
             'daily_rate' => $equipment->getDailyRate(),
             'available' => $equipment->isAvailable() ? 1 : 0,
             'last_maintenance' => $equipment->getLastMaintenance()?->format('Y-m-d H:i:s'),
+            'owner_id' => $equipment->getOwnerId(),
         ]);
+        $equipment->setId((int) $this->db->lastInsertId());
         }
     }
 

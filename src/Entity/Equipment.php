@@ -12,6 +12,8 @@ class Equipment
     #[Id]
     #[Column('id')]
     private ?int $id = null;
+    #[Column('owner_id')]
+    private ?int $ownerId = null;
     #[Column('name')]
     private string $name;
     #[Relation(Category::class)]
@@ -35,7 +37,9 @@ class Equipment
         bool $available = true,
         ?\DateTimeImmutable $lastMaintenance = null,
         ?string $serialNumber = null,
+        ?int $ownerId = null,
     ) {
+        $this->ownerId = $ownerId;
         $this->setName($name);
         $this->category = $category;
         $this->setDailyRate($dailyRate);
@@ -47,6 +51,7 @@ class Equipment
 
     // Getters
     public function getId(): ?int { return $this->id; }
+    public function getOwnerId(): ?int { return $this->ownerId; }
     public function getName(): string { return $this->name; }
     public function getCategory(): Category { return $this->category; }
     public function getDailyRate(): float { return $this->dailyRate; }

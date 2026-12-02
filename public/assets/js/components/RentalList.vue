@@ -58,7 +58,7 @@
                 <router-link :to="'/rentals/' + rental.id" class="btn btn-outline-primary">
                   <i class="bi bi-eye"></i>
                 </router-link>
-                <button v-if="rental.status === 'active'"
+                <button v-if="rental.can_manage && ['active', 'overdue'].includes(rental.status)"
                         class="btn btn-outline-success"
                         @click="returnRental(rental)">
                   <i class="bi bi-arrow-return-left"></i>

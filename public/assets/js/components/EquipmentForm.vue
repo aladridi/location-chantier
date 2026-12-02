@@ -283,9 +283,8 @@ onMounted(async () => {
 })
 
 const loadEquipment = async () => {
-  await equipmentStore.fetchAll()
-  const item = equipmentStore.equipment.find(e => e.id === parseInt(route.params.id))
-  if (item) {
+  try {
+    const item = await equipmentStore.fetchOne(route.params.id)
     form.value = {
       name: item.name,
       category: item.category,
@@ -293,6 +292,8 @@ const loadEquipment = async () => {
       available: item.available,
       serial_number: item.serial_number || ''
     }
+  } catch {
+    await router.replace({ name: 'equipment' })
   }
 }
 

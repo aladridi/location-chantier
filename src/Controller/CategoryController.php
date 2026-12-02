@@ -37,7 +37,7 @@ class CategoryController
             $categoriesWithCount = [];
             foreach ($categories as $category) {
                 $data = $category->toArray();
-                $data['equipment_count'] = $this->getEquipmentCount($category->getSlug());
+                $data['equipment_count'] = $this->repository->countEquipment($category->getId());
                 $categoriesWithCount[] = $data;
             }
 
@@ -85,7 +85,7 @@ class CategoryController
             }
 
             $data = $category->toArray();
-            $data['equipment_count'] = $this->getEquipmentCount($category->getSlug());
+            $data['equipment_count'] = $this->repository->countEquipment($category->getId());
 
             return (new Response())->json([
                 'success' => true,
@@ -227,7 +227,7 @@ class CategoryController
             }
 
             // Vérifier si des équipements utilisent cette catégorie
-            $count = $this->getEquipmentCount($category->getSlug());
+            $count = $this->repository->countEquipment($category->getId());
             if ($count > 0) {
                 return (new Response())->json([
                     'error' => 'Impossible de supprimer cette catégorie car elle est utilisée par ' . $count . ' équipement(s)'
@@ -308,12 +308,5 @@ class CategoryController
         }
 
         return $errors;
-    }
-
-    private function getEquipmentCount(string $categorySlug): int
-    {
-        $sql = "SELECT COUNT(*) as count FROM equipment WHERE category = :slug";
-        $result = $this->repository->db->query($sql, ['slug' => $categorySlug]);
-        return (int) ($result[0]['count'] ?? 0);
     }
 }

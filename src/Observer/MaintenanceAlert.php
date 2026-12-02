@@ -33,7 +33,7 @@ class MaintenanceAlert
         }
 
         // Vérifier si la location est très longue
-        $days = $rental->durationInDays;
+        $days = $rental->getDurationInDays();
         if ($days > 30) {
             $message = sprintf(
                 "📢 Location longue durée détectée :\n" .
@@ -43,7 +43,7 @@ class MaintenanceAlert
                 "Recommandation: Planifier une vérification à mi-parcours.",
                 $equipment->getName(),
                 $days,
-                $rental->getClient()->getDisplayName()
+                $rental->getRenterName()
             );
 
             error_log($message);
@@ -66,10 +66,10 @@ class MaintenanceAlert
             "Pénalités estimées: %.2f €\n" .
             "Action requise: Contacter le client immédiatement.",
             $rental->getId(),
-            $rental->getClient()->getDisplayName(),
+            $rental->getRenterName(),
             $rental->getEquipment()->getName(),
             $rental->overdueDays,
-            $rental->penaltyAmount
+            $rental->getPenaltyAmount()
         );
 
         error_log($message);

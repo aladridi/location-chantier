@@ -36,14 +36,15 @@ git --version
 Cloner le projet :
 
 ```bash
-git clone <URL_DU_REPOSITORY>
-cd mini-framework
+git clone https://github.com/aladridi/location-chantier.git
+cd location-chantier
 ```
 
 Installer les dépendances :
 
 ```bash
 composer install
+npm install
 ```
 
 Créer le fichier d'environnement :
@@ -61,13 +62,13 @@ Le projet utilise `phpdotenv` pour charger les variables d'environnement.
 Exemple :
 
 ```env
-APP_ENV=local
+APP_ENV=dev
 APP_DEBUG=true
 
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=location_chantier
-DB_USERNAME=root
+DB_NAME=location_chantier
+DB_USER=root
 DB_PASSWORD=
 ```
 
@@ -97,39 +98,29 @@ Le dossier `public/` constitue le point d'entrée public de l'application.
 
 ## 🗄️ Base de données
 
-Les migrations peuvent être exécutées avec :
+Créez la base MySQL avec un compte habilité à créer les tables, puis renseignez les accès dans .env.
+
+```sql
+CREATE DATABASE location_chantier CHARACTER SET utf8mb4;
+```
 
 ```bash
 composer migrate
 ```
 
-Ce script exécute :
+Les migrations versionnées créent le schéma et les catégories de départ. Sur une base existante, sauvegardez-la avant la migration vers InnoDB. Les anciens équipements restent sans propriétaire jusqu’à leur attribution par l’exploitant. Les anciennes locations restent accessibles aux administrateurs et conservent leur lien avec la fiche client.
 
-```bash
-php scripts/migrate.php
-```
+En développement, lancez aussi npm run dev dans un second terminal. La configuration APP_ENV=dev charge les ressources depuis Vite. Pour servir le build compilé, lancez npm run build et configurez APP_ENV=prod.
 
-Pour initialiser la base avec des données de démonstration :
+### Comptes de la plateforme
 
-```bash
-composer seed
-```
+Créez un compte depuis /register. Ce compte peut enregistrer ses propres équipements et louer les équipements disponibles d’un autre propriétaire. Les locations sont visibles par le locataire, le propriétaire du matériel et les administrateurs. Les fiches clients historiques et les statistiques générales sont réservées aux administrateurs.
 
-Ce script exécute :
+Pour initialiser un administrateur local, inscrivez le compte puis accordez-lui le rôle depuis une connexion MySQL autorisée.
 
-```bash
-php scripts/seed.php
-```
-
-### Workflow recommandé
-
-Après une installation propre :
-
-```bash
-composer install
-composer migrate
-composer seed
-composer start
+```sql
+UPDATE users SET roles = JSON_ARRAY('ROLE_USER', 'ROLE_ADMIN')
+WHERE email = 'admin@example.com';
 ```
 
 ## 🧪 Tests
@@ -177,8 +168,7 @@ Structure générale :
 │   └── ...
 │
 ├── scripts/
-│   ├── migrate.php
-│   └── seed.php
+│   └── migrate.php
 │
 ├── tests/
 │   └── ...
@@ -247,7 +237,6 @@ Exemples :
 
 ```text
 scripts/migrate.php
-scripts/seed.php
 ```
 
 ## 🔄 Autoloading
@@ -336,7 +325,6 @@ Quelques règles importantes :
 | `composer start`         | Lance le serveur PHP local        |
 | `composer test`          | Lance les tests PHPUnit           |
 | `composer migrate`       | Exécute les migrations            |
-| `composer seed`          | Insère les données initiales      |
 | `composer dump-autoload` | Reconstruit l'autoloader Composer |
 
 ## 💻 Développement
@@ -345,10 +333,13 @@ Pour commencer à développer :
 
 ```bash
 composer install
+npm install
 cp .env.example .env
+# Renseigner les accès MySQL dans .env et créer la base
 composer migrate
-composer seed
 composer start
+# Dans un second terminal
+npm run dev
 ```
 
 Puis ouvrir :

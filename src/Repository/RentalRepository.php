@@ -17,6 +17,29 @@ class RentalRepository extends AbstractRepository implements RentalRepositoryInt
     /**
      * Trouve les locations actives (pending, active, overdue)
      */
+    public function findForUser(int $userId): array
+    {
+        $rows = $this->db->query('SELECT r.* FROM rentals r
+            JOIN equipment e ON e.id = r.equipment_id
+            WHERE r.renter_id = ? OR (r.renter_id IS NOT NULL AND e.owner_id = ?)
+            ORDER BY r.created_at DESC', [$userId, $userId]);
+        return $this->hydrateMultiple($rows);
+    }
+
+    public function hasOpenRental(int $equipmentId): bool
+    {
+        return (bool) $this->db->query("SELECT id FROM rentals WHERE equipment_id = ?
+            AND status IN ('pending', 'active', 'overdue') LIMIT 1", [$equipmentId]);
+    }
+
+    protected function mapPropertyToField(string $property): string
+    {
+        return match ($property) {
+            'client', 'renter', 'equipment' => $property . '_id',
+            default => parent::mapPropertyToField($property),
+        };
+    }
+
     public function findActive(): array
     {
         $sql = "SELECT * FROM {$this->tableName} 

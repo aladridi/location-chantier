@@ -7,7 +7,7 @@ use App\Repository\EquipmentRepository;
 use App\Repository\CategoryRepository;
 use App\Repository\EquipmentImageRepository;
 use App\Entity\Equipment;
-use App\Entity\EquipmentImage;
+use App\Entity\User;
 use App\Service\ImageService;
 use App\Core\Repository\Criteria\Criteria;
 
@@ -28,6 +28,8 @@ class EquipmentController
     public function list(Request $request): Response
     {
         try {
+            $user = $request->getUser();
+            $rentable = $request->get('scope') === 'rentable';
             $filters = [
                 'category' => $request->get('category'),
                 'available' => $request->get('available') === 'true' ? true :
@@ -37,17 +39,29 @@ class EquipmentController
                 'search' => $request->get('search'),
             ];
 
+            if ($rentable) {
+                $filters['exclude_owner_id'] = $user->getId();
+                $filters['available'] = true;
+            } elseif (!$user->isAdmin()) {
+                $filters['owner_id'] = $user->getId();
+            }
+
+            $limit = max(1, min(100, (int) $request->get('limit', 20)));
+            $offset = max(0, (int) $request->get('offset', 0));
             $pagination = Criteria::create()
-                ->orderBy('name', 'ASC')
-                ->limit((int) $request->get('limit', 20))
-                ->offset((int) $request->get('offset', 0));
+                ->orderBy('e.name', 'ASC')
+                ->limit($limit)
+                ->offset($offset);
 
             $equipments = $this->repository->search($filters, $pagination);
-            $stats = $this->repository->getStatistics();
+            $stats = $user->isAdmin() && !$rentable ? $this->repository->getStatistics() : null;
 
             $equipmentsData = [];
             foreach ($equipments as $equipment) {
                 $data = $equipment->toArray();
+                if ($rentable) {
+                    unset($data['serial_number'], $data['last_maintenance'], $data['maintenance_alert']);
+                }
 
                 $mainImage = $this->imageRepository->findMainImage($equipment->getId());
                 if ($mainImage) {
@@ -65,8 +79,8 @@ class EquipmentController
                 'success' => true,
                 'data' => $equipmentsData,
                 'pagination' => [
-                    'limit' => (int) $request->get('limit', 20),
-                    'offset' => (int) $request->get('offset', 0),
+                    'limit' => $limit,
+                    'offset' => $offset,
                 ],
                 'stats' => $stats,
             ]);
@@ -82,7 +96,7 @@ class EquipmentController
     {
         $equipment = $this->repository->find($id);
 
-        if (!$equipment) {
+        if (!$this->canManage($equipment, $request->getUser())) {
             return (new Response())->json([
                 'error' => 'Equipment not found'
             ], 404);
@@ -113,7 +127,8 @@ class EquipmentController
                 (float) $data['daily_rate'],
                 $data['available'] ?? true,
                 null,
-                $data['serial_number'] ?? null
+                $data['serial_number'] ?? null,
+                $request->getUser()->getId()
             );
 
             $this->repository->save($equipment);
@@ -134,7 +149,7 @@ class EquipmentController
     {
         $equipment = $this->repository->find($id);
 
-        if (!$equipment) {
+        if (!$this->canManage($equipment, $request->getUser())) {
             return (new Response())->json([
                 'error' => 'Equipment not found'
             ], 404);
@@ -145,15 +160,26 @@ class EquipmentController
         try {
             // Mise à jour via les hooks
             if (isset($data['name'])) {
-                $equipment->name = $data['name'];
+                $equipment->setName($data['name']);
             }
             if (isset($data['daily_rate'])) {
-                $equipment->dailyRate = (float) $data['daily_rate'];
+                $equipment->setDailyRate((float) $data['daily_rate']);
             }
             if (isset($data['available'])) {
                 $equipment->setAvailable((bool) $data['available']);
             }
 
+
+            if (array_key_exists('serial_number', $data)) {
+                $equipment->setSerialNumber($data['serial_number']);
+            }
+            if (isset($data['category'])) {
+                $category = $this->categoryRepository->findBySlug($data['category']);
+                if (!$category) {
+                    return (new Response())->json(['error' => 'Catégorie invalide'], 400);
+                }
+                $equipment->setCategory($category);
+            }
 
             $this->repository->save($equipment);
 
@@ -171,14 +197,16 @@ class EquipmentController
 
     public function delete(Request $request, int $id): Response
     {
-        if (!$this->repository->exists($id)) {
+        if (!$this->canManage($this->repository->find($id), $request->getUser())) {
             return (new Response())->json([
                 'error' => 'Equipment not found'
             ], 404);
         }
 
         try {
-            $this->repository->delete($id);
+            if (!$this->repository->deleteWithoutRentalHistory($id)) {
+                return (new Response())->json(['error' => 'Ce matériel est lié à une location'], 409);
+            }
 
             return (new Response())->json([
                 'success' => true,
@@ -249,7 +277,7 @@ class EquipmentController
         try {
             $equipment = $this->repository->find($id);
 
-            if (!$equipment) {
+            if (!$this->canManage($equipment, $request->getUser())) {
                 return (new Response())->json([
                     'error' => 'Équipement non trouvé'
                 ], 404);
@@ -282,7 +310,7 @@ class EquipmentController
             // ✅ Vérifier que l'équipement existe
             $equipment = $this->repository->find($id);
 
-            if (!$equipment) {
+            if (!$this->canManage($equipment, $request->getUser())) {
                 return (new Response())->json([
                     'error' => 'Équipement non trouvé'
                 ], 404);
@@ -339,7 +367,7 @@ class EquipmentController
         try {
             $equipment = $this->repository->find($id);
 
-            if (!$equipment) {
+            if (!$this->canManage($equipment, $request->getUser())) {
                 return (new Response())->json([
                     'error' => 'Équipement non trouvé'
                 ], 404);
@@ -422,7 +450,7 @@ class EquipmentController
         try {
             // ✅ Vérifier que l'équipement existe
             $equipment = $this->repository->find($id);
-            if (!$equipment) {
+            if (!$this->canManage($equipment, $request->getUser())) {
                 return (new Response())->json([
                     'error' => "Équipement #{$id} non trouvé"
                 ], 404);
@@ -484,6 +512,10 @@ class EquipmentController
      */
     public function reorderImages(Request $request, int $id): Response
     {
+        if (!$this->canManage($this->repository->find($id), $request->getUser())) {
+            return (new Response())->json(['error' => 'Équipement non trouvé'], 404);
+        }
+
         try {
             $data = $request->toArray();
             $order = $data['order'] ?? [];
@@ -515,7 +547,7 @@ class EquipmentController
         try {
             $image = $this->imageRepository->find($imageId);
 
-            if (!$image) {
+            if (!$image || !$this->canManage($image->getEquipment(), $request->getUser())) {
                 return (new Response())->json([
                     'error' => 'Image non trouvée'
                 ], 404);
@@ -532,5 +564,10 @@ class EquipmentController
                 'error' => $e->getMessage()
             ], 400);
         }
+    }
+
+    private function canManage(?Equipment $equipment, User $user): bool
+    {
+        return $equipment !== null && ($user->isAdmin() || $equipment->getOwnerId() === $user->getId());
     }
 }

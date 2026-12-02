@@ -14,63 +14,24 @@ class AuthService
 
     public function login(string $identifier, string $password): ?User
     {
-        // Log du début
-        error_log("🔐 Tentative de connexion pour: " . $identifier);
-
-        // Chercher par email ou username
-        $user = $this->userRepository->findByEmail($identifier);
-
-        if (!$user) {
-            $user = $this->userRepository->findByUsername($identifier);
-        }
-
-        if (!$user) {
-            error_log("❌ Utilisateur non trouvé: " . $identifier);
+        $user = $this->userRepository->findByEmail($identifier)
+            ?? $this->userRepository->findByUsername($identifier);
+        if (!$user || !$user->isActive() || !$this->passwordHasher->verify($password, $user->getPasswordHash())) {
             return null;
         }
 
-        if (!$user->isActive()) {
-            throw new \RuntimeException('Ce compte est désactivé');
+        if ($this->passwordHasher->needsRehash($user->getPasswordHash())) {
+            $this->userRepository->updatePassword($user->getId(), $this->passwordHasher->hash($password));
         }
-
-        // ✅ CORRIGÉ : Utiliser le getter au lieu d'accéder directement à la propriété
-        $passwordHash = $user->getPasswordHash();
-
-        error_log("📝 Hash stocké: " . substr($passwordHash, 0, 40) . "...");
-        error_log("📝 Longueur du hash: " . strlen($passwordHash));
-
-        // Vérifier le mot de passe
-        $isValid = $this->passwordHasher->verify($password, $passwordHash);
-
-        error_log("🔑 Résultat de la vérification: " . ($isValid ? '✅ VALIDE' : '❌ INVALIDE'));
-
-        if (!$isValid) {
-            // Vérifier le format du hash
-            $info = password_get_info($passwordHash);
-            error_log("📊 Info du hash:");
-            error_log("  - Algo: " . $info['algoName']);
-            error_log("  - Algo ID: " . $info['algo']);
-            error_log("  - Options: " . print_r($info['options'], true));
-
-            return null;
-        }
-
-        // ✅ CORRIGÉ : Utiliser le getter pour vérifier si le hash doit être ré-hashé
-        if ($this->passwordHasher->needsRehash($passwordHash)) {
-            $newHash = $this->passwordHasher->hash($password);
-            $this->userRepository->updatePassword($user->getId(), $newHash);
-            error_log("🔄 Hash ré-généré pour: " . $user->getUsername());
-        }
-
-        // Mettre à jour la date de dernière connexion
-        $this->userRepository->updateLastLogin($user->getId());
-
-        // Démarrer la session
-        $this->sessionManager->login($user);
-        $this->sessionManager->regenerateSession();
-
-        error_log("✅ Connexion réussie pour: " . $user->getUsername());
+        $this->startSession($user);
         return $user;
+    }
+
+    public function startSession(User $user): void
+    {
+        $this->userRepository->updateLastLogin($user->getId());
+        $this->sessionManager->regenerateSession();
+        $this->sessionManager->login($user);
     }
 
     public function logout(): void
@@ -94,7 +55,8 @@ class AuthService
             return null;
         }
 
-        return $this->userRepository->find($userId);
+        $user = $this->userRepository->find($userId);
+        return $user?->isActive() ? $user : null;
     }
 
     public function getCurrentUserData(): ?array

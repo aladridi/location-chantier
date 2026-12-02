@@ -6,9 +6,9 @@ class Router implements RouterInterface
     private array $routes = [];
     private array $parameters = [];
 
-    public function addRoute(string $path, string $controller, string $method, string $httpMethod = 'GET'): void
+    public function addRoute(string $path, string $controller, string $method, string $httpMethod = 'GET', string $access = 'authenticated'): void
     {
-        $this->routes[$httpMethod][] = new Route($path, $controller, $method);
+        $this->routes[$httpMethod][] = new Route($path, $controller, $method, access: $access);
     }
 
     public function match(string $uri, string $httpMethod): ?Route

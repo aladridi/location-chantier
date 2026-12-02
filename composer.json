@@ -22,7 +22,6 @@
   "scripts": {
     "start": "php -S localhost:8000 -t public",
     "test": "phpunit",
-    "migrate": "php scripts/migrate.php",
-    "seed": "php scripts/seed.php"
+    "migrate": "php scripts/migrate.php"
   }
 }
