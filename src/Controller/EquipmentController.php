@@ -7,6 +7,7 @@ use App\Repository\EquipmentRepository;
 use App\Repository\CategoryRepository;
 use App\Repository\EquipmentImageRepository;
 use App\Entity\Equipment;
+use App\Entity\Enum\Currency;
 use App\Entity\User;
 use App\Service\ImageService;
 use App\Core\Repository\Criteria\Criteria;
@@ -41,6 +42,7 @@ class EquipmentController
 
             if ($rentable) {
                 $filters['exclude_owner_id'] = $user->getId();
+                $filters['published'] = true;
                 $filters['available'] = true;
             } elseif (!$user->isAdmin()) {
                 $filters['owner_id'] = $user->getId();
@@ -65,8 +67,9 @@ class EquipmentController
 
                 $mainImage = $this->imageRepository->findMainImage($equipment->getId());
                 if ($mainImage) {
-                    $data['image_url'] = $mainImage->getUrl('medium');
-                    $data['thumbnail_url'] = $mainImage->getThumbnailUrl(); // ✅ Maintenant cette méthode existe
+                    $publicPhoto = '/api/catalog/' . $equipment->getId() . '/photos/' . $mainImage->getId();
+                    $data['image_url'] = $rentable ? $publicPhoto : $mainImage->getUrl('medium');
+                    $data['thumbnail_url'] = $rentable ? $publicPhoto : $mainImage->getThumbnailUrl();
                 } else {
                     $data['image_url'] = null;
                     $data['thumbnail_url'] = null;
@@ -102,9 +105,11 @@ class EquipmentController
             ], 404);
         }
 
+        $data = $equipment->toArray();
+        $data['can_publish'] = $equipment->getOwnerId() === $request->getUser()->getId();
         return (new Response())->json([
             'success' => true,
-            'data' => $equipment->toArray()
+            'data' => $data
         ]);
     }
 
@@ -124,11 +129,12 @@ class EquipmentController
             $equipment = new Equipment(
                 $data['name'],
                 $category,
-                (float) $data['daily_rate'],
+                $this->dailyRate($data['daily_rate'] ?? null),
                 $data['available'] ?? true,
                 null,
                 $data['serial_number'] ?? null,
-                $request->getUser()->getId()
+                $request->getUser()->getId(),
+                $this->currency($data['currency'] ?? Currency::TND->value)
             );
 
             $this->repository->save($equipment);
@@ -162,8 +168,11 @@ class EquipmentController
             if (isset($data['name'])) {
                 $equipment->setName($data['name']);
             }
+            $currency = isset($data['currency']) ? $this->currency($data['currency']) : $equipment->getCurrency();
             if (isset($data['daily_rate'])) {
-                $equipment->setDailyRate((float) $data['daily_rate']);
+                $equipment->setDailyRate($this->dailyRate($data['daily_rate']), $currency);
+            } elseif ($currency !== $equipment->getCurrency()) {
+                throw new \InvalidArgumentException('Saisis un nouveau tarif pour changer de devise.');
             }
             if (isset($data['available'])) {
                 $equipment->setAvailable((bool) $data['available']);
@@ -564,6 +573,21 @@ class EquipmentController
                 'error' => $e->getMessage()
             ], 400);
         }
+    }
+
+    private function dailyRate(mixed $value): float
+    {
+        if (!is_numeric($value)) {
+            throw new \InvalidArgumentException('Saisis un tarif journalier valide.');
+        }
+
+        return (float) $value;
+    }
+
+    private function currency(mixed $value): Currency
+    {
+        return (is_string($value) ? Currency::tryFrom($value) : null)
+            ?? throw new \InvalidArgumentException('Devise invalide.');
     }
 
     private function canManage(?Equipment $equipment, User $user): bool

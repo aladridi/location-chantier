@@ -57,7 +57,7 @@
 
               <p class="text-center mb-0">
                 Pas encore de compte ?
-                <router-link to="/register" class="text-decoration-none fw-bold">S'inscrire</router-link>
+                <router-link :to="{ name: 'register', query: { redirect: route.query.redirect } }" class="text-decoration-none fw-bold">S'inscrire</router-link>
               </p>
             </div>
           </div>
@@ -68,10 +68,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { authDestination } from '../authNavigation'
 import { useAuthStore } from '../stores/auth'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -90,7 +92,7 @@ const handleLogin = async () => {
 
   try {
     await authStore.login(form.value.identifier, form.value.password)
-    router.push('/')
+    router.push(authDestination(route.query.redirect, authStore.isAdmin))
   } catch (err) {
     error.value = err
   } finally {
@@ -98,11 +100,6 @@ const handleLogin = async () => {
   }
 }
 
-onMounted(() => {
-  if (authStore.isAuthenticated) {
-    router.push('/')
-  }
-})
 </script>
 
 <style scoped>

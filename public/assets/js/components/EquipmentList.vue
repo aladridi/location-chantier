@@ -90,7 +90,7 @@
             <td>
               <span class="badge bg-info">{{ formatCategory(item.category) }}</span>
             </td>
-            <td>{{ formatPrice(item.effective_daily_rate || item.daily_rate) }}</td>
+            <td>{{ formatMoney(item.effective_daily_rate || item.daily_rate, item.currency) }}</td>
             <td>
                                 <span class="badge" :class="item.available ? 'bg-success' : 'bg-warning'">
                                     {{ item.available ? 'Disponible' : 'Loué' }}
@@ -163,6 +163,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../money'
 import { ref, onMounted, computed, nextTick } from 'vue'
 import { useEquipmentStore } from '../stores/equipment'
 
@@ -265,13 +266,6 @@ const resetFilters = () => {
 const changePage = (page) => {
   if (page < 1 || page > totalPages.value) return
   currentPage.value = page
-}
-
-const formatPrice = (price) => {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR'
-  }).format(price || 0)
 }
 
 const confirmDelete = (item) => {

@@ -1,5 +1,6 @@
 <template>
   <div>
+    <p v-if="errors.general" class="alert alert-danger" role="alert">{{ errors.general }}</p>
     <div class="d-flex justify-content-between align-items-center mb-4">
       <h1 class="h3">
         <i class="bi bi-tools me-2"></i>
@@ -55,18 +56,27 @@
                 </div>
 
                 <div class="col-md-4">
-                  <label for="daily_rate" class="form-label">Prix journalier (€) *</label>
+                  <label for="daily_rate" class="form-label">Prix journalier *</label>
                   <input
                       type="number"
                       class="form-control"
                       id="daily_rate"
                       v-model.number="form.daily_rate"
-                      step="0.01"
+                      :step="form.currency === 'TND' ? '0.001' : '0.01'"
                       min="0"
                       required
                       :class="{ 'is-invalid': errors.daily_rate }"
                   >
                   <div class="invalid-feedback" v-if="errors.daily_rate">{{ errors.daily_rate }}</div>
+                </div>
+
+                <div class="col-md-4">
+                  <label for="currency" class="form-label">Devise du tarif</label>
+                  <select id="currency" v-model="form.currency" class="form-select"
+                          @change="form.daily_rate = ''">
+                    <option value="TND">Dinar tunisien (TND)</option>
+                    <option value="EUR">Euro (EUR)</option>
+                  </select>
                 </div>
 
                 <div class="col-md-4">
@@ -109,6 +119,7 @@
             </form>
           </div>
         </div>
+        <EquipmentListingForm v-if="canPublish" :key="route.params.id" :equipment-id="route.params.id" />
       </div>
 
       <!-- Section Images (uniquement en édition) -->
@@ -212,7 +223,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
+import EquipmentListingForm from './EquipmentListingForm.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useEquipmentStore } from '../stores/equipment'
 import { useCategoryStore } from '../stores/category'
@@ -230,6 +242,7 @@ const uploadMessage = ref('')
 const dragover = ref(false)
 const errors = ref({})
 const images = ref([])
+const canPublish = ref(false)
 
 // ✅ Déclaration des refs pour les inputs
 const singleImageInput = ref(null)
@@ -239,6 +252,7 @@ const form = ref({
   name: '',
   category: '',
   daily_rate: 0,
+  currency: 'TND',
   available: true,
   serial_number: ''
 })
@@ -272,23 +286,15 @@ const getImageUrl = (image) => {
   return '/assets/images/no-image.png'
 }
 
-// ✅ Charger les données
-onMounted(async () => {
-  await categoryStore.fetchActive()
-
-  if (isEdit.value) {
-    await loadEquipment()
-    await loadImages()
-  }
-})
-
 const loadEquipment = async () => {
   try {
     const item = await equipmentStore.fetchOne(route.params.id)
+    canPublish.value = item.can_publish
     form.value = {
       name: item.name,
       category: item.category,
       daily_rate: item.daily_rate,
+      currency: item.currency,
       available: item.available,
       serial_number: item.serial_number || ''
     }
@@ -305,6 +311,16 @@ const loadImages = async () => {
     console.error('Erreur chargement images:', error)
   }
 }
+
+watch(() => route.params.id, async (id) => {
+  canPublish.value = false
+  images.value = []
+  if (id) {
+    await loadEquipment()
+    await loadImages()
+  }
+}, { immediate: true })
+categoryStore.fetchActive()
 
 const uploadSingleImage = async (event) => {
   const file = event.target.files[0]
@@ -458,7 +474,7 @@ const saveEquipment = async () => {
     if (error.response?.data?.errors) {
       errors.value = error.response.data.errors
     } else {
-      errors.value = { general: error.message || 'Une erreur est survenue' }
+      errors.value = { general: error.response?.data?.error || error.message || 'Une erreur est survenue' }
     }
   } finally {
     saving.value = false

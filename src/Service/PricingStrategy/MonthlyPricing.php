@@ -2,6 +2,7 @@
 namespace App\Service\PricingStrategy;
 
 use App\Entity\Equipment;
+use App\Entity\Enum\Currency;
 use App\Service\PricingStrategy\Promotion\FreeDayPromotion;
 use App\Service\PricingStrategy\Promotion\FixedDiscountPromotion;
 
@@ -34,7 +35,8 @@ class MonthlyPricing extends AbstractPricingStrategy
                 'Remise de 50€ pour les locations de plus de 20 jours',
                 50,
                 minDays: 20,
-                minPrice: 500
+                minPrice: 500,
+                currency: Currency::EUR
             )
         );
     }

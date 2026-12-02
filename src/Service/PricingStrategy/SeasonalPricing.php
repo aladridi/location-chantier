@@ -5,6 +5,8 @@ use App\Entity\Equipment;
 use App\Service\PricingStrategy\Promotion\PercentagePromotion;
 class SeasonalPricing extends AbstractPricingStrategy
 {
+    private ?\DateTimeImmutable $pricingDate = null;
+
     private array $seasonalRates = [
         'high' => 1.3,   // +30% en haute saison
         'medium' => 1.0, // Prix normal
@@ -22,6 +24,14 @@ class SeasonalPricing extends AbstractPricingStrategy
                 10
             )
         );
+    }
+
+    public function forDate(\DateTimeImmutable $date): self
+    {
+        $pricing = clone $this;
+        $pricing->pricingDate = $date;
+
+        return $pricing;
     }
 
     public function calculatePrice(Equipment $equipment, int $days): float
@@ -60,14 +70,13 @@ class SeasonalPricing extends AbstractPricingStrategy
 
     private function getSeasonMultiplier(): float
     {
-        $month = (int) date('n');
         $season = $this->getCurrentSeason();
         return $this->seasonalRates[$season];
     }
 
     private function getCurrentSeason(): string
     {
-        $month = (int) date('n');
+        $month = (int) ($this->pricingDate ?? new \DateTimeImmutable())->format('n');
 
         // Haute saison : juin à août (6-8)
         if ($month >= 6 && $month <= 8) {

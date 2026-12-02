@@ -23,7 +23,7 @@ abstract class AbstractPricingStrategy implements PricingStrategyInterface
 
     public function calculateWithBreakdown(Equipment $equipment, int $days): PriceBreakdown
     {
-        $breakdown = new PriceBreakdown();
+        $breakdown = new PriceBreakdown($equipment->getCurrency());
 
         // Prix de base
         $basePrice = $equipment->getDailyRate() * $days;
@@ -61,8 +61,7 @@ abstract class AbstractPricingStrategy implements PricingStrategyInterface
             }
         }
 
-        // Arrondi à 2 décimales
-        $finalPrice = round($finalPrice, 2);
+        $finalPrice = round($finalPrice, $equipment->getCurrency()->decimals());
         $breakdown->setFinalPrice($finalPrice);
         $breakdown->setStrategy($this->getType());
 

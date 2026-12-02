@@ -11,6 +11,7 @@ export const useEquipmentStore = defineStore('equipment', {
 
     actions: {
         async fetchAll() {
+            this.error = null
             this.loading = true
             try {
                 const response = await axios.get('/api/equipment')

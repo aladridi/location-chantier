@@ -63,13 +63,15 @@ class MaintenanceAlert
             "Client: %s\n" .
             "Équipement: %s\n" .
             "Retard: %d jours\n" .
-            "Pénalités estimées: %.2f €\n" .
+            "Pénalités estimées: %.*f %s\n" .
             "Action requise: Contacter le client immédiatement.",
             $rental->getId(),
             $rental->getRenterName(),
             $rental->getEquipment()->getName(),
             $rental->overdueDays,
-            $rental->getPenaltyAmount()
+            $rental->getCurrency()->decimals(),
+            $rental->getPenaltyAmount(),
+            $rental->getCurrency()->value
         );
 
         error_log($message);

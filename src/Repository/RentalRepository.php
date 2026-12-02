@@ -3,11 +3,21 @@ namespace App\Repository;
 
 use App\Entity\Rental;
 use App\Entity\Enum\RentalStatus;
+use App\Entity\Enum\Currency;
 use App\Core\Repository\AbstractRepository;
 use App\Core\Repository\Criteria\Criteria;
 
 class RentalRepository extends AbstractRepository implements RentalRepositoryInterface
 {
+    private const CONFIRMED_STATUSES = "('active', 'overdue', 'returned', 'damaged')";
+    private const CONFIRMED_CURRENCY = 'status IN ' . self::CONFIRMED_STATUSES . ' AND currency = selected_currency';
+    private const COMMISSION_MINOR = 'ROUND(total_price * unit * commission_basis_points / 10000, 0)';
+    private const BOOKING_AMOUNTS = 'COUNT(CASE WHEN ' . self::CONFIRMED_CURRENCY . ' THEN 1 END) AS confirmed_bookings,
+        COUNT(CASE WHEN ' . self::CONFIRMED_CURRENCY . ' AND commission_basis_points IS NULL THEN 1 END) AS bookings_without_commission,
+        COALESCE(SUM(CASE WHEN ' . self::CONFIRMED_CURRENCY . ' THEN total_price * unit END), 0) AS booking_amount_minor,
+        COALESCE(SUM(CASE WHEN ' . self::CONFIRMED_CURRENCY . ' THEN ' . self::COMMISSION_MINOR . ' END), 0) AS platform_commission_minor,
+        COALESCE(SUM(CASE WHEN ' . self::CONFIRMED_CURRENCY . ' THEN total_price * unit - ' . self::COMMISSION_MINOR . ' END), 0) AS owner_share_minor';
+
     protected function initialize(): void
     {
         $this->tableName = 'rentals';
@@ -26,10 +36,14 @@ class RentalRepository extends AbstractRepository implements RentalRepositoryInt
         return $this->hydrateMultiple($rows);
     }
 
-    public function hasOpenRental(int $equipmentId): bool
+    public function hasOpenRental(int $equipmentId, bool $immediateOnly = false): bool
     {
-        return (bool) $this->db->query("SELECT id FROM rentals WHERE equipment_id = ?
-            AND status IN ('pending', 'active', 'overdue') LIMIT 1", [$equipmentId]);
+        $sql = "SELECT id FROM rentals WHERE equipment_id = ? AND status IN ('pending', 'active', 'overdue')";
+        if ($immediateOnly) {
+            $sql .= ' AND is_scheduled = 0';
+        }
+
+        return (bool) $this->db->query($sql . ' LIMIT 1', [$equipmentId]);
     }
 
     protected function mapPropertyToField(string $property): string
@@ -267,28 +281,35 @@ class RentalRepository extends AbstractRepository implements RentalRepositoryInt
     /**
      * Statistiques des locations avec le champ status
      */
-    public function getStatistics(): array
+    public function getStatistics(Currency $currency = Currency::EUR): array
     {
         $sql = "SELECT 
                     COUNT(*) as total_rentals,
                     COUNT(DISTINCT client_id) as unique_clients,
                     COUNT(DISTINCT equipment_id) as unique_equipment,
-                    SUM(total_price) as total_revenue,
-                    AVG(total_price) as avg_rental_price,
+                    SUM(CASE WHEN currency = selected_currency THEN total_price END) as total_revenue,
+                    " . self::BOOKING_AMOUNTS . ",
+                    AVG(CASE WHEN currency = selected_currency THEN total_price END) as avg_rental_price,
                     AVG(DATEDIFF(end_date, start_date)) as avg_duration_days,
                     SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
                     SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active,
                     SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) as overdue,
                     SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) as returned,
                     SUM(CASE WHEN status = 'damaged' THEN 1 ELSE 0 END) as damaged
-                FROM {$this->tableName}";
+                FROM {$this->tableName}
+                CROSS JOIN (SELECT ? AS selected_currency, CAST(? AS UNSIGNED) AS unit) cfg";
 
-        $result = $this->db->query($sql);
-        return $result[0] ?? [
+        $result = $this->db->query($sql, [$currency->value, $currency->minorPerUnit()]);
+        $stats = $result[0] ?? [
             'total_rentals' => 0,
             'unique_clients' => 0,
             'unique_equipment' => 0,
             'total_revenue' => 0,
+            'confirmed_bookings' => 0,
+            'bookings_without_commission' => 0,
+            'booking_amount_minor' => 0,
+            'platform_commission_minor' => 0,
+            'owner_share_minor' => 0,
             'avg_rental_price' => 0,
             'avg_duration_days' => 0,
             'pending' => 0,
@@ -297,6 +318,8 @@ class RentalRepository extends AbstractRepository implements RentalRepositoryInt
             'returned' => 0,
             'damaged' => 0,
         ];
+
+        return $this->moneyFields($stats, $currency);
     }
 
     /**
@@ -311,11 +334,56 @@ class RentalRepository extends AbstractRepository implements RentalRepositoryInt
                     AVG(total_price) as avg_revenue
                 FROM {$this->tableName}
                 WHERE status IN ('returned', 'damaged')
-                AND start_date >= DATE_SUB(NOW(), INTERVAL :months MONTH)
+                AND currency = 'EUR' AND start_date >= DATE_SUB(NOW(), INTERVAL :months MONTH)
                 GROUP BY DATE_FORMAT(start_date, '%Y-%m')
                 ORDER BY month DESC";
 
         return $this->db->query($sql, ['months' => $months]);
+    }
+
+    public function getMonthlyBookingAmounts(int $months = 12, Currency $currency = Currency::EUR): array
+    {
+        $months = min(24, max(1, $months));
+        $current = new \DateTimeImmutable('first day of this month midnight');
+        $start = $current->modify('-' . ($months - 1) . ' months');
+        $end = $current->modify('+1 month');
+        $rows = $this->db->query(
+            "SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, " . self::BOOKING_AMOUNTS . "
+             FROM {$this->tableName}
+             CROSS JOIN (SELECT ? AS selected_currency, CAST(? AS UNSIGNED) AS unit) cfg
+             WHERE currency = selected_currency AND created_at >= ? AND created_at < ? AND status IN " . self::CONFIRMED_STATUSES . "
+             GROUP BY DATE_FORMAT(created_at, '%Y-%m')",
+            [$currency->value, $currency->minorPerUnit(), $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')]
+        );
+
+        $byMonth = array_column($rows, null, 'month');
+        $result = [];
+        for ($date = $start; $date < $end; $date = $date->modify('+1 month')) {
+            $month = $date->format('Y-m');
+            $result[] = $this->moneyFields($byMonth[$month] ?? [
+                'month' => $month,
+                'confirmed_bookings' => 0,
+                'bookings_without_commission' => 0,
+                'booking_amount_minor' => 0,
+                'platform_commission_minor' => 0,
+                'owner_share_minor' => 0,
+            ], $currency);
+        }
+
+        return $result;
+    }
+
+    private function moneyFields(array $row, Currency $currency): array
+    {
+        $row['currency'] = $currency->value;
+        foreach (['booking_amount', 'platform_commission', 'owner_share'] as $key) {
+            $row[$key . '_minor'] = (int) $row[$key . '_minor'];
+            if ($currency === Currency::EUR) {
+                $row[$key . '_cents'] = $row[$key . '_minor'];
+            }
+        }
+
+        return $row;
     }
 
     /**

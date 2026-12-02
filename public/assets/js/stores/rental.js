@@ -6,19 +6,22 @@ export const useRentalStore = defineStore('rental', {
         rentals: [],
         stats: {},
         recent: [],
-        monthlyRevenue: [],
+        monthlyBookingAmounts: [],
         loading: false,
         error: null
     }),
 
     actions: {
         async fetchAll() {
+            this.error = null
             this.loading = true
             try {
                 const response = await axios.get('/api/rentals')
                 this.rentals = response.data.data || []
             } catch (error) {
-                this.error = error.message
+                this.error = error.response?.status === 401
+                    ? 'Ta session a expiré. Reconnecte-toi pour consulter les locations.'
+                    : error.response?.data?.error || 'Impossible de charger les locations.'
             } finally {
                 this.loading = false
             }
@@ -29,9 +32,9 @@ export const useRentalStore = defineStore('rental', {
             return response.data.data
         },
 
-        async fetchStats() {
+        async fetchStats(currency = 'EUR') {
             try {
-                const response = await axios.get('/api/rentals/stats')
+                const response = await axios.get('/api/rentals/stats', { params: { currency } })
                 this.stats = response.data.data || {}
             } catch (error) {
                 console.error('Error fetching stats:', error)
@@ -47,12 +50,12 @@ export const useRentalStore = defineStore('rental', {
             }
         },
 
-        async fetchMonthlyRevenue() {
+        async fetchMonthlyBookingAmounts(currency = 'EUR') {
             try {
-                const response = await axios.get('/api/rentals/monthly-revenue')
-                this.monthlyRevenue = response.data.data || []
+                const response = await axios.get('/api/rentals/monthly-bookings', { params: { currency } })
+                this.monthlyBookingAmounts = response.data.data || []
             } catch (error) {
-                console.error('Error fetching monthly revenue:', error)
+                console.error('Error fetching monthly booking amounts:', error)
             }
         },
 
