@@ -37,19 +37,16 @@ class AuthMiddleware
         return $next($request);
     }
 
-    public function handleApi(Request $request, callable $next)
+    public function handleApi(Request $request, callable $next, string $access): Response
     {
-        // Pour les API, on peut utiliser un token ou vérifier la session
-        if (!$this->authService->isAuthenticated()) {
-            $response = new Response(json_encode([
-                'error' => 'Non authentifié',
-                'code' => 401
-            ]), 401);
-            $response->setHeader('Content-Type', 'application/json');
-            $response->send();
-            exit;
+        $user = $this->authService->getCurrentUser();
+        if (!$user) {
+            return (new Response())->json(['error' => 'Non authentifié'], 401);
         }
-
+        if ($access === 'admin' && !$user->isAdmin()) {
+            return (new Response())->json(['error' => 'Accès non autorisé'], 403);
+        }
+        $request->setUser($user);
         return $next($request);
     }
 

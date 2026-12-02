@@ -164,7 +164,8 @@ return function (Container $container) {
             $c->get(EquipmentRepository::class),
             $c->get(RentalRepository::class),
             $c->get(PriceCalculator::class),
-            $c->get(EventDispatcher::class)
+            $c->get(EventDispatcher::class),
+            $c->get(DatabaseInterface::class)
         );
     });
 

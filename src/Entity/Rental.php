@@ -16,7 +16,11 @@ class Rental
 
     #[Relation(Client::class)]
     #[Column('client_id')]
-    private Client $client;
+    private ?Client $client;
+
+    #[Relation(User::class)]
+    #[Column('renter_id')]
+    private ?User $renter = null;
 
     #[Relation(Equipment::class)]
     #[Column('equipment_id')]
@@ -50,15 +54,17 @@ class Rental
     private \DateTimeImmutable $updatedAt;
 
     public function __construct(
-        Client $client,
+        ?Client $client,
         Equipment $equipment,
         \DateTimeImmutable $startDate,
         \DateTimeImmutable $endDate,
         float $totalPrice,
         RentalStatus $status = RentalStatus::PENDING,
-        ?string $notes = null
+        ?string $notes = null,
+        ?User $renter = null
     ) {
         $this->client = $client;
+        $this->renter = $renter;
         $this->equipment = $equipment;
         $this->startDate = $startDate;
         $this->endDate = $endDate;
@@ -71,7 +77,12 @@ class Rental
 
     // Getters
     public function getId(): ?int { return $this->id; }
-    public function getClient(): Client { return $this->client; }
+    public function getClient(): ?Client { return $this->client; }
+    public function getRenter(): ?User { return $this->renter; }
+    public function getRenterName(): string
+    {
+        return $this->renter?->getUsername() ?? $this->client?->getDisplayName() ?? '';
+    }
     public function getEquipment(): Equipment { return $this->equipment; }
     public function getStartDate(): \DateTimeImmutable { return $this->startDate; }
     public function getEndDate(): \DateTimeImmutable { return $this->endDate; }
@@ -155,11 +166,12 @@ class Rental
             throw new \RuntimeException('Cette location a déjà été retournée');
         }
 
+        $wasOverdue = $this->isOverdue();
         $this->status = RentalStatus::RETURNED;
         $this->returnedAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
 
-        if ($this->isOverdue()) {
+        if ($wasOverdue) {
             $days = (new \DateTimeImmutable())->diff($this->endDate)->days;
             $this->penaltyAmount = $this->totalPrice * 0.10 * $days;
         }
@@ -200,8 +212,8 @@ class Rental
     public function toArray(): array {
         return [
             'id' => $this->id,
-            'client' => $this->client->toArray(),
-            'client_name' => $this->client->getDisplayName(),
+            'client' => $this->client?->toArray(),
+            'client_name' => $this->getRenterName(),
             'equipment' => $this->equipment->toArray(),
             'equipment_name' => $this->equipment->getName(),
             'start_date' => $this->startDate->format('Y-m-d H:i:s'),

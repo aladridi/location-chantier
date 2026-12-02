@@ -1,8 +1,22 @@
 <?php
 namespace App\Core\Http;
 
+use App\Entity\User;
+
 class Request
 {
+    private ?User $user = null;
+
+    public function setUser(User $user): void
+    {
+        $this->user = $user;
+    }
+
+    public function getUser(): ?User
+    {
+        return $this->user;
+    }
+
     private array $query = [];
     private array $request = [];
     private array $server = [];
@@ -42,7 +56,8 @@ class Request
     {
         $content = $this->getContent();
         if ($content && $this->isJson()) {
-            return json_decode($content, true) ?? [];
+            $data = json_decode($content, true);
+            return is_array($data) ? $data : [];
         }
         return $this->request;
     }

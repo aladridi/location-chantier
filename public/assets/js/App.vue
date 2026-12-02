@@ -21,6 +21,7 @@
         </div>
         <div class="list-group list-group-flush my-3">
           <router-link
+              v-if="authStore.isAdmin"
               to="/"
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"
@@ -32,9 +33,10 @@
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"
           >
-            <i class="bi bi-tools me-2"></i>Équipements
+            <i class="bi bi-tools me-2"></i>Mes équipements
           </router-link>
           <router-link
+              v-if="authStore.isAdmin"
               to="/clients"
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"

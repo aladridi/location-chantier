@@ -185,4 +185,9 @@ class CategoryRepository extends AbstractRepository
 
         return $this->hydrateMultiple($results);
     }
+    public function countEquipment(int $categoryId): int
+    {
+        $rows = $this->db->query('SELECT COUNT(*) AS total FROM equipment WHERE category_id = ?', [$categoryId]);
+        return (int) $rows[0]['total'];
+    }
 }

@@ -22,6 +22,27 @@ export const useEquipmentStore = defineStore('equipment', {
             }
         },
 
+        async fetchOne(id) {
+            const response = await axios.get('/api/equipment/' + id)
+            return response.data.data
+        },
+
+        async fetchRentable() {
+            const equipment = []
+            const limit = 100
+            let offset = 0
+
+            for (;;) {
+                const response = await axios.get('/api/equipment', { params: { scope: 'rentable', limit, offset } })
+                const page = response.data.data
+                equipment.push(...page)
+                if (page.length < limit) {
+                    return equipment
+                }
+                offset += page.length
+            }
+        },
+
         async fetchStats() {
             try {
                 const response = await axios.get('/api/equipment/stats')

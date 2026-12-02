@@ -21,7 +21,7 @@ class AuthApiController
         $identifier = $data['identifier'] ?? '';
         $password = $data['password'] ?? '';
 
-        if (empty($identifier) || empty($password)) {
+        if (!is_string($identifier) || trim($identifier) === '' || !is_string($password) || $password === '') {
             return (new Response())->json([
                 'error' => 'Veuillez remplir tous les champs'
             ], 400);
@@ -37,14 +37,11 @@ class AuthApiController
                 ], 401);
             }
 
-            // Générer un token (JWT ou session)
-            $token = $this->generateToken($user);
 
             return (new Response())->json([
                 'success' => true,
                 'data' => [
                     'user' => $user->toArray(),
-                    'token' => $token
                 ]
             ]);
         } catch (\Exception $e) {
@@ -63,10 +60,16 @@ class AuthApiController
         $passwordConfirm = $data['password_confirm'] ?? '';
 
         // Validation
-        if (empty($username) || empty($email) || empty($password)) {
+        if (!is_string($username) || trim($username) === '' || !is_string($email) || !is_string($password)) {
             return (new Response())->json([
                 'error' => 'Tous les champs sont obligatoires'
             ], 400);
+        }
+
+        $username = trim($username);
+        $email = strtolower(trim($email));
+        if (strlen($username) > 100 || strlen($email) > 191 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return (new Response())->json(['error' => 'Identifiant ou adresse e-mail invalide'], 400);
         }
 
         if ($password !== $passwordConfirm) {
@@ -75,9 +78,9 @@ class AuthApiController
             ], 400);
         }
 
-        if (strlen($password) < 8) {
+        if (strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) {
             return (new Response())->json([
-                'error' => 'Le mot de passe doit faire au moins 8 caractères'
+                'error' => 'Le mot de passe doit contenir au moins 8 caractères (72 octets maximum)'
             ], 400);
         }
 
@@ -101,14 +104,12 @@ class AuthApiController
             $user = $this->userRepository->createUser($username, $email, $passwordHash);
 
             // Connecter automatiquement
-            $this->authService->login($user);
-            $token = $this->generateToken($user);
+            $this->authService->startSession($user);
 
             return (new Response())->json([
                 'success' => true,
                 'data' => [
                     'user' => $user->toArray(),
-                    'token' => $token
                 ]
             ], 201);
         } catch (\Exception $e) {
@@ -144,14 +145,4 @@ class AuthApiController
         ]);
     }
 
-    private function generateToken($user): string
-    {
-        // Simple session-based token
-        // En production, utilisez JWT ou un système plus sécurisé
-        return base64_encode(json_encode([
-            'user_id' => $user->getId(),
-            'username' => $user->getUsername(),
-            'expires' => time() + 3600 * 24 // 24 heures
-        ]));
-    }
 }

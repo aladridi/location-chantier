@@ -367,6 +367,8 @@ abstract class AbstractRepository implements RepositoryInterface
                     $value = $value->format('Y-m-d H:i:s');
                 } elseif ($value instanceof \UnitEnum) {
                     $value = $value->value;
+                } elseif (is_object($value) && $property->getAttributes(\App\Attribute\Relation::class)) {
+                    $value = $value->getId();
                 } elseif ($value instanceof \App\Entity\Category) {
                     // ✅ Si c'est un objet Category, prendre le slug
                     $value = $value->getSlug();

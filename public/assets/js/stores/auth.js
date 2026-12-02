@@ -4,7 +4,6 @@ import axios from 'axios'
 export const useAuthStore = defineStore('auth', {
     state: () => ({
         user: null,
-        token: null,
         loading: false,
         error: null,
         isAuthenticated: false
@@ -35,15 +34,9 @@ export const useAuthStore = defineStore('auth', {
 
                 const data = response.data.data
                 this.user = data.user
-                this.token = data.token
                 this.isAuthenticated = true
 
-                // Stocker dans localStorage
-                localStorage.setItem('auth_token', data.token)
-                localStorage.setItem('user', JSON.stringify(data.user))
 
-                // Configurer axios pour les futures requêtes
-                axios.defaults.headers.common['Authorization'] = `Bearer ${data.token}`
 
                 return data
             } catch (error) {
@@ -68,12 +61,8 @@ export const useAuthStore = defineStore('auth', {
 
                 const data = response.data.data
                 this.user = data.user
-                this.token = data.token
                 this.isAuthenticated = true
 
-                localStorage.setItem('auth_token', data.token)
-                localStorage.setItem('user', JSON.stringify(data.user))
-                axios.defaults.headers.common['Authorization'] = `Bearer ${data.token}`
 
                 return data
             } catch (error) {
@@ -91,43 +80,18 @@ export const useAuthStore = defineStore('auth', {
                 // Ignorer les erreurs de logout
             } finally {
                 this.user = null
-                this.token = null
                 this.isAuthenticated = false
-                localStorage.removeItem('auth_token')
-                localStorage.removeItem('user')
-                delete axios.defaults.headers.common['Authorization']
             }
         },
 
         async checkAuth() {
-            const token = localStorage.getItem('auth_token')
-            const userStr = localStorage.getItem('user')
-
-            if (token && userStr) {
-                try {
-                    this.token = token
-                    this.user = JSON.parse(userStr)
-                    this.isAuthenticated = true
-                    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
-
-                    // Vérifier que le token est toujours valide
-                    await axios.get('/api/auth/me')
-                } catch (error) {
-                    // Token invalide, déconnecter
-                    this.logout()
-                }
-            }
-        },
-
-        async fetchUser() {
             try {
                 const response = await axios.get('/api/auth/me')
                 this.user = response.data.data
-                localStorage.setItem('user', JSON.stringify(this.user))
-                return this.user
-            } catch (error) {
-                this.error = error.response?.data?.error || error.message
-                throw this.error
+                this.isAuthenticated = true
+            } catch {
+                this.user = null
+                this.isAuthenticated = false
             }
         }
     }

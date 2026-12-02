@@ -26,13 +26,13 @@ const router = createRouter({
         { path: '/register', component: Register, name: 'register', meta: { public: true } },
 
         // Routes protégées
-        { path: '/', component: Dashboard, name: 'dashboard', meta: { requiresAuth: true } },
+        { path: '/', component: Dashboard, name: 'dashboard', meta: { requiresAuth: true, admin: true } },
         { path: '/equipment', component: EquipmentList, name: 'equipment', meta: { requiresAuth: true } },
         { path: '/equipment/create', component: EquipmentForm, name: 'equipment.create', meta: { requiresAuth: true } },
         { path: '/equipment/:id/edit', component: EquipmentForm, name: 'equipment.edit', meta: { requiresAuth: true } },
-        { path: '/clients', component: ClientList, name: 'clients', meta: { requiresAuth: true } },
-        { path: '/clients/create', component: ClientForm, name: 'client.create', meta: { requiresAuth: true } },
-        { path: '/clients/:id/edit', component: ClientForm, name: 'client.edit', meta: { requiresAuth: true } },
+        { path: '/clients', component: ClientList, name: 'clients', meta: { requiresAuth: true, admin: true } },
+        { path: '/clients/create', component: ClientForm, name: 'client.create', meta: { requiresAuth: true, admin: true } },
+        { path: '/clients/:id/edit', component: ClientForm, name: 'client.edit', meta: { requiresAuth: true, admin: true } },
         { path: '/rentals', component: RentalList, name: 'rentals', meta: { requiresAuth: true } },
         { path: '/rentals/create', component: RentalForm, name: 'rental.create', meta: { requiresAuth: true } },
         { path: '/rentals/:id', component: RentalForm, name: 'rental.show', meta: { requiresAuth: true } }
@@ -49,6 +49,8 @@ router.beforeEach(async (to, from, next) => {
     if (to.meta.requiresAuth && !authStore.isAuthenticated) {
         // Rediriger vers login avec le paramètre redirect
         next({ name: 'login', query: { redirect: to.fullPath } })
+    } else if (to.meta.admin && !authStore.isAdmin) {
+        next({ name: 'equipment' })
     } else if ((to.name === 'login' || to.name === 'register') && authStore.isAuthenticated) {
         // Si déjà connecté, rediriger vers le dashboard
         next({ name: 'dashboard' })

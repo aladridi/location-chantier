@@ -20,11 +20,11 @@ class RentalNotification
             "Période: %s\n" .
             "Prix total: %.2f €\n" .
             "Statut: %s",
-            $rental->getClient()->getDisplayName(),
+            $rental->getRenterName(),
             $rental->getEquipment()->getName(),
             $rental->getFormattedDateRange(),
             $rental->getTotalPrice(),
-            $rental->status->getLabel()
+            $rental->getStatusLabel()
         );
 
         error_log($message);
@@ -45,10 +45,10 @@ class RentalNotification
             "Durée: %d jours\n" .
             "Pénalités: %.2f €",
             $rental->getId(),
-            $rental->getClient()->getDisplayName(),
+            $rental->getRenterName(),
             $rental->getEquipment()->getName(),
-            $rental->durationInDays,
-            $rental->penaltyAmount
+            $rental->getDurationInDays(),
+            $rental->getPenaltyAmount()
         );
 
         error_log($message);

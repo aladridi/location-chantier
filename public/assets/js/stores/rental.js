@@ -24,6 +24,11 @@ export const useRentalStore = defineStore('rental', {
             }
         },
 
+        async fetchOne(id) {
+            const response = await axios.get('/api/rentals/' + id)
+            return response.data.data
+        },
+
         async fetchStats() {
             try {
                 const response = await axios.get('/api/rentals/stats')
@@ -55,7 +60,7 @@ export const useRentalStore = defineStore('rental', {
             this.loading = true
             try {
                 const response = await axios.post('/api/rentals', data)
-                this.rentals.push(response.data.data)
+                this.rentals.push(response.data.data.rental)
                 return response.data
             } catch (error) {
                 this.error = error.response?.data?.error || error.message
@@ -68,10 +73,6 @@ export const useRentalStore = defineStore('rental', {
         async returnRental(id) {
             try {
                 const response = await axios.post(`/api/rentals/${id}/return`)
-                const index = this.rentals.findIndex(r => r.id === id)
-                if (index !== -1) {
-                    this.rentals[index] = response.data.data
-                }
                 return response.data
             } catch (error) {
                 this.error = error.response?.data?.error || error.message

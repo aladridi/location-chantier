@@ -12,21 +12,13 @@
 
     <div class="card">
       <div class="card-body">
+        <p v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</p>
+        <p v-if="isEdit && !rental && !errorMessage">Chargement…</p>
         <form @submit.prevent="saveRental" v-if="!isEdit">
           <div class="row g-3">
             <div class="col-md-6">
-              <label for="client_id" class="form-label">Client *</label>
-              <select class="form-select" id="client_id" v-model="form.client_id" required>
-                <option value="">Sélectionner un client</option>
-                <option v-for="client in clients" :key="client.id" :value="client.id">
-                  {{ client.full_name || client.first_name + ' ' + client.last_name }}
-                </option>
-              </select>
-            </div>
-
-            <div class="col-md-6">
               <label for="equipment_id" class="form-label">Équipement *</label>
-              <select class="form-select" id="equipment_id" v-model="form.equipment_id" required>
+              <select class="form-select" id="equipment_id" v-model="form.equipment_id" @change="estimatePrice" required>
                 <option value="">Sélectionner un équipement</option>
                 <option v-for="item in availableEquipment" :key="item.id" :value="item.id">
                   {{ item.name }} - {{ formatPrice(item.daily_rate) }}/jour
@@ -83,7 +75,7 @@
             </div>
 
             <div class="col-12">
-              <button type="submit" class="btn btn-primary" :disabled="saving || !form.client_id || !form.equipment_id || !form.days">
+              <button type="submit" class="btn btn-primary" :disabled="saving || !form.equipment_id || !form.days">
                 <span v-if="saving" class="spinner-border spinner-border-sm me-2"></span>
                 Créer la location
               </button>
@@ -92,7 +84,7 @@
           </div>
         </form>
 
-        <div v-else>
+        <div v-else-if="rental">
           <div class="row">
             <div class="col-md-6">
               <dl class="row">
@@ -130,7 +122,7 @@
 
                 <dt class="col-sm-4">Actions</dt>
                 <dd class="col-sm-8">
-                  <button v-if="rental.status === 'active'"
+                  <button v-if="rental.can_manage && ['active', 'overdue'].includes(rental.status)"
                           class="btn btn-sm btn-success"
                           @click="returnRental">
                     <i class="bi bi-arrow-return-left me-2"></i>Retourner
@@ -150,46 +142,35 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRentalStore } from '../stores/rental'
 import { useEquipmentStore } from '../stores/equipment'
-import { useClientStore } from '../stores/client'
 
 const route = useRoute()
 const router = useRouter()
 const rentalStore = useRentalStore()
 const equipmentStore = useEquipmentStore()
-const clientStore = useClientStore()
 
 const isEdit = computed(() => !!route.params.id)
 const saving = ref(false)
 const estimating = ref(false)
 const estimation = ref(null)
-const rental = ref({})
-const clients = ref([])
+const rental = ref(null)
+const errorMessage = ref('')
 const availableEquipment = ref([])
 
 const form = ref({
-  client_id: '',
   equipment_id: '',
   days: 1,
   strategy: ''
 })
 
 onMounted(async () => {
-  await Promise.all([
-    clientStore.fetchAll(),
-    equipmentStore.fetchAll()
-  ])
-
-  clients.value = clientStore.clients
-
-  // Filtrer les équipements disponibles
-  availableEquipment.value = equipmentStore.equipment.filter(e => e.available)
-
-  if (isEdit.value) {
-    await rentalStore.fetchAll()
-    const found = rentalStore.rentals.find(r => r.id === parseInt(route.params.id))
-    if (found) {
-      rental.value = found
+  try {
+    if (isEdit.value) {
+      rental.value = await rentalStore.fetchOne(route.params.id)
+    } else {
+      availableEquipment.value = await equipmentStore.fetchRentable()
     }
+  } catch (error) {
+    errorMessage.value = error.response?.data?.error || 'Impossible de charger la location.'
   }
 })
 
@@ -229,11 +210,7 @@ const returnRental = async () => {
 
   try {
     await rentalStore.returnRental(rental.value.id)
-    await rentalStore.fetchAll()
-    const found = rentalStore.rentals.find(r => r.id === parseInt(route.params.id))
-    if (found) {
-      rental.value = found
-    }
+    rental.value = await rentalStore.fetchOne(route.params.id)
   } catch (error) {
     console.error('Erreur lors du retour:', error)
     alert('Erreur lors du retour de la location')

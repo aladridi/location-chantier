@@ -3,7 +3,8 @@ namespace App\Controller;
 
 use App\Core\Http\Request;
 use App\Core\Http\Response;
-use App\Entity\Client;
+use App\Entity\Rental;
+use App\Entity\User;
 use App\Service\RentalService;
 use App\Repository\EquipmentRepository;
 use App\Service\PricingStrategy\Calculator\PriceCalculator;
@@ -19,11 +20,14 @@ class RentalController
     public function list(Request $request): Response
     {
         try {
-            $rentals = $this->rentalService->getAllRentals();
+            $user = $request->getUser();
+            $rentals = $user->isAdmin()
+                ? $this->rentalService->getAllRentals()
+                : $this->rentalService->getRentalsForUser($user->getId());
 
             return (new Response())->json([
                 'success' => true,
-                'data' => array_map(fn($r) => $r->toArray(), $rentals)
+                'data' => array_map(fn(Rental $rental) => $this->serializeRental($rental, $user), $rentals)
             ]);
         } catch (\Exception $e) {
             return (new Response())->json([
@@ -37,7 +41,8 @@ class RentalController
         try {
             $rental = $this->rentalService->getRental($id);
 
-            if (!$rental) {
+            $user = $request->getUser();
+            if (!$rental || (!$this->canManage($rental, $user) && $rental->getRenter()?->getId() !== $user->getId())) {
                 return (new Response())->json([
                     'error' => 'Location non trouvée'
                 ], 404);
@@ -45,7 +50,7 @@ class RentalController
 
             return (new Response())->json([
                 'success' => true,
-                'data' => $rental->toArray()
+                'data' => $this->serializeRental($rental, $user)
             ]);
         } catch (\Exception $e) {
             return (new Response())->json([
@@ -57,30 +62,25 @@ class RentalController
     public function create(Request $request): Response
     {
         $data = $request->toArray();
+        $equipmentId = filter_var($data['equipment_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $days = filter_var($data['days'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $strategy = $data['strategy'] ?? null;
+        if (!$equipmentId || !$days || ($strategy !== null && !is_string($strategy))) {
+            return (new Response())->json(['error' => 'Équipement ou durée invalide'], 400);
+        }
 
         try {
-            $client = new Client(
-                $data['client_first_name'] ?? 'Jean',
-                $data['client_last_name'] ?? 'Dupont',
-                $data['client_email'] ?? 'jean@email.com'
-            );
-
-            $rental = $this->rentalService->rent(
-                $client,
-                (int) $data['equipment_id'],
-                (int) $data['days'],
-                $data['strategy'] ?? null
-            );
+            $rental = $this->rentalService->rentForUser($request->getUser(), $equipmentId, $days, $strategy);
 
             return (new Response())->json([
                 'success' => true,
                 'data' => [
-                    'rental' => $rental->toArray(),
+                    'rental' => $this->serializeRental($rental, $request->getUser()),
                     'pricing_breakdown' => $rental->getPricingBreakdown(),
                 ]
             ], 201);
 
-        } catch (\Exception $e) {
+        } catch (\DomainException $e) {
             return (new Response())->json([
                 'error' => $e->getMessage()
             ], 400);
@@ -89,14 +89,19 @@ class RentalController
 
     public function estimate(Request $request): Response
     {
-        $data = $request->toArray();
+        $equipmentId = filter_var($request->get('equipment_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $days = filter_var($request->get('days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $strategy = $request->get('strategy');
+        if (!$equipmentId || !$days || ($strategy !== null && !is_string($strategy))) {
+            return (new Response())->json(['error' => 'Équipement ou durée invalide'], 400);
+        }
+        $equipment = $this->equipmentRepo->find($equipmentId);
+        if (!$equipment?->getOwnerId()) {
+            return (new Response())->json(['error' => 'Équipement non trouvé'], 404);
+        }
 
         try {
-            $estimation = $this->rentalService->estimatePrice(
-                (int) $data['equipment_id'],
-                (int) $data['days'],
-                $data['strategy'] ?? null
-            );
+            $estimation = $this->rentalService->estimatePrice($equipmentId, $days, $strategy);
 
             return (new Response())->json([
                 'success' => true,
@@ -165,7 +170,7 @@ class RentalController
                 'success' => true,
                 'data' => array_map(fn($r) => [
                     'id' => $r->getId(),
-                    'client_name' => $r->getClient()->getDisplayName(),
+                    'client_name' => $r->getRenterName(),
                     'equipment_name' => $r->getEquipment()->getName(),
                     'start_date' => $r->getStartDate()->format('Y-m-d H:i:s'),
                     'end_date' => $r->getEndDate()->format('Y-m-d H:i:s'),
@@ -204,6 +209,10 @@ class RentalController
     public function return(Request $request, int $id): Response
     {
         try {
+            $rental = $this->rentalService->getRental($id);
+            if (!$rental || !$this->canManage($rental, $request->getUser())) {
+                return (new Response())->json(['error' => 'Location non trouvée'], 404);
+            }
             $this->rentalService->returnEquipment($id);
 
             return (new Response())->json([
@@ -215,5 +224,21 @@ class RentalController
                 'error' => $e->getMessage()
             ], 400);
         }
+    }
+
+    private function canManage(Rental $rental, User $user): bool
+    {
+        return $user->isAdmin()
+            || ($rental->getRenter() !== null && $rental->getEquipment()->getOwnerId() === $user->getId());
+    }
+
+    private function serializeRental(Rental $rental, User $user): array
+    {
+        $data = $rental->toArray();
+        $data['can_manage'] = $this->canManage($rental, $user);
+        if (!$user->isAdmin()) {
+            unset($data['client'], $data['equipment']['serial_number']);
+        }
+        return $data;
     }
 }
