@@ -150,7 +150,14 @@ class RentalService
         return $quote;
     }
 
-    public function reserveForDates(User $renter, int $equipmentId, RentalPeriod $period, int $quotedAmount, Currency $quotedCurrency = Currency::EUR): Rental
+    public function reserveForDates(
+        User $renter,
+        int $equipmentId,
+        RentalPeriod $period,
+        int $quotedAmount,
+        Currency $quotedCurrency = Currency::EUR,
+        bool $simulatePayment = false
+    ): Rental
     {
         $database = $this->database ?? throw new \LogicException('Database required for marketplace rentals');
         $database->beginTransaction();
@@ -162,6 +169,7 @@ class RentalService
             if ($currency !== $quotedCurrency || $price !== $quotedAmount) {
                 throw new \DomainException('Le tarif a changé. Recalcule le prix avant de confirmer.');
             }
+            $requiresPayment = $simulatePayment && $currency === Currency::TND && $price > 0;
 
             $rental = new Rental(
                 null,
@@ -169,11 +177,14 @@ class RentalService
                 $period->start,
                 $period->end,
                 $price / $currency->minorPerUnit(),
-                RentalStatus::ACTIVE,
+                $requiresPayment ? RentalStatus::PENDING : RentalStatus::ACTIVE,
                 renter: $renter,
                 isScheduled: true,
                 commissionBasisPoints: $this->users?->lockCommission($equipment->getOwnerId())
             );
+            if ($requiresPayment) {
+                $rental->requireTestPayment(new \DateTimeImmutable());
+            }
             $this->rentalRepo->save($rental);
             $database->commit();
         } catch (\Throwable $error) {
@@ -181,7 +192,40 @@ class RentalService
             throw $error;
         }
 
-        $this->eventDispatcher->dispatch('rental.created', ['rental' => $rental, 'breakdown' => $breakdown]);
+        if (!$requiresPayment) {
+            $this->eventDispatcher->dispatch('rental.created', ['rental' => $rental, 'breakdown' => $breakdown]);
+        }
+        return $rental;
+    }
+
+    public function settleTestPayment(User $renter, int $rentalId, bool $approved): Rental
+    {
+        $rental = $this->rentalRepo->find($rentalId);
+        if (!$rental || $rental->getRenter()?->getId() !== $renter->getId() || $rental->getTestPaymentStatus() === null) {
+            throw new \OutOfBoundsException('Paiement test introuvable.');
+        }
+
+        $database = $this->database ?? throw new \LogicException('Database required for test payments');
+        $database->beginTransaction();
+        try {
+            $this->equipmentRepo->lockForRental($rental->getEquipment()->getId());
+            $rental = $this->rentalRepo->find($rentalId);
+            if (!$rental || $rental->getRenter()?->getId() !== $renter->getId()) {
+                throw new \OutOfBoundsException('Paiement test introuvable.');
+            }
+            $changed = $rental->settleTestPayment($approved, new \DateTimeImmutable());
+            if ($changed) {
+                $this->rentalRepo->save($rental);
+            }
+            $database->commit();
+        } catch (\Throwable $error) {
+            $database->rollback();
+            throw $error;
+        }
+
+        if ($changed && $approved) {
+            $this->eventDispatcher->dispatch('rental.created', ['rental' => $rental]);
+        }
         return $rental;
     }
 
@@ -308,6 +352,11 @@ class RentalService
     public function getRecentRentals(int $limit = 5): array
     {
         return $this->rentalRepo->findBy([], ['created_at' => 'DESC'], $limit);
+    }
+
+    public function getRentalsEndingSoon(): array
+    {
+        return $this->rentalRepo->findEndingSoon(new \DateTimeImmutable());
     }
 
     // ✅ AJOUT DE LA MÉTHODE getMonthlyRevenue()

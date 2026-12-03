@@ -133,4 +133,23 @@ class EquipmentRepositoryTest extends TestCase
         $this->assertEquals(3, $stats['rented']);
         $this->assertEquals(175.50, $stats['avg_daily_rate']);
     }
+
+    public function testDeleteWithoutRentalHistoryKeepsEquipmentLinkedToARental(): void
+    {
+        $this->dbMock->expects($this->once())->method('beginTransaction');
+        $this->dbMock->expects($this->once())->method('commit');
+        $this->dbMock->expects($this->never())->method('execute');
+        $this->dbMock->expects($this->exactly(2))->method('query')
+            ->willReturnCallback(function (string $sql, array $parameters): array {
+                self::assertSame([12], $parameters);
+                if (str_contains($sql, 'FOR UPDATE')) {
+                    return [['id' => 12, 'name' => 'Perceuse']];
+                }
+
+                self::assertStringContainsString('FROM rentals WHERE equipment_id IN (?)', $sql);
+                return [['equipment_id' => 12]];
+            });
+
+        self::assertFalse($this->repository->deleteWithoutRentalHistory(12));
+    }
 }

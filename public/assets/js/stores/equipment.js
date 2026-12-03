@@ -1,6 +1,18 @@
 import { defineStore } from 'pinia'
 import axios from 'axios'
 
+async function fetchEquipmentPages(scope) {
+    const equipment = []
+    const limit = 100
+
+    for (let offset = 0; ; offset += limit) {
+        const response = await axios.get('/api/equipment', { params: { scope, limit, offset } })
+        const page = response.data.data || []
+        equipment.push(...page)
+        if (page.length < limit) return equipment
+    }
+}
+
 export const useEquipmentStore = defineStore('equipment', {
     state: () => ({
         equipment: [],
@@ -14,8 +26,7 @@ export const useEquipmentStore = defineStore('equipment', {
             this.error = null
             this.loading = true
             try {
-                const response = await axios.get('/api/equipment')
-                this.equipment = response.data.data || []
+                this.equipment = await fetchEquipmentPages()
             } catch (error) {
                 this.error = error.message
             } finally {
@@ -29,19 +40,7 @@ export const useEquipmentStore = defineStore('equipment', {
         },
 
         async fetchRentable() {
-            const equipment = []
-            const limit = 100
-            let offset = 0
-
-            for (;;) {
-                const response = await axios.get('/api/equipment', { params: { scope: 'rentable', limit, offset } })
-                const page = response.data.data
-                equipment.push(...page)
-                if (page.length < limit) {
-                    return equipment
-                }
-                offset += page.length
-            }
+            return fetchEquipmentPages('rentable')
         },
 
         async fetchStats() {

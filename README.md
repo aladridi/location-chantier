@@ -125,6 +125,14 @@ UPDATE users SET roles = JSON_ARRAY('ROLE_USER', 'ROLE_ADMIN')
 WHERE email = 'admin@example.com';
 ```
 
+## Paiement iPay en test local
+
+Appliquez les migrations avec `composer migrate`, puis ajoutez `IPAY_TEST_MODE=true` dans le fichier `.env` local. Le simulateur fonctionne depuis `localhost` et les adresses de boucle locale. Il n’effectue aucune requête réseau vers iPay.
+
+Depuis le catalogue, connectez-vous comme locataire et choisissez une annonce en TND dont le total est positif. Après le calcul du tarif, cliquez sur **Continuer vers le paiement test**. La page de paiement du catalogue affiche le récapitulatif et permet de simuler un succès ou un refus. Le créneau est bloqué pendant 15 minutes. Le refus et l’expiration libèrent le créneau. Ce parcours concerne les réservations par dates du catalogue.
+
+Le futur appel iPay utilisera `POST /api/admin/transactions/create-oneshot` avec le prix converti de millimes en dinars et une référence de réservation. L’activation d’un environnement iPay distant nécessite son URL de test et un moyen documenté de vérifier les transactions côté serveur.
+
 ## 🧪 Tests
 
 Les tests sont réalisés avec **PHPUnit 11**.

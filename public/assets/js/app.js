@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
+import '../css/management.css'
 
 // Composants
 import App from './App.vue'
@@ -9,6 +10,7 @@ import Register from './components/Register.vue'
 import Dashboard from './components/Dashboard.vue'
 import CatalogList from './components/CatalogList.vue'
 import CatalogListing from './components/CatalogListing.vue'
+import CatalogCheckout from './components/CatalogCheckout.vue'
 import EquipmentList from './components/EquipmentList.vue'
 import EquipmentForm from './components/EquipmentForm.vue'
 import ClientList from './components/ClientList.vue'
@@ -24,6 +26,10 @@ import { authDestination } from './authNavigation'
 // Routes
 const router = createRouter({
     history: createWebHistory(),
+    scrollBehavior(to, from, savedPosition) {
+        if (savedPosition) return savedPosition
+        if ((to.meta.requiresAuth || to.meta.public) && to.path !== from.path) return { top: 0 }
+    },
     routes: [
         // Routes publiques
         { path: '/login', component: Login, name: 'login', meta: { public: true } },
@@ -32,6 +38,7 @@ const router = createRouter({
         { path: '/catalog/:id', component: CatalogListing, name: 'catalog.show', meta: { catalog: true } },
 
         // Routes protégées
+        { path: '/catalog/paiement/:id', component: CatalogCheckout, name: 'catalog.checkout', meta: { catalog: true, requiresAuth: true } },
         { path: '/dashboard', component: Dashboard, name: 'dashboard', meta: { requiresAuth: true, admin: true } },
         { path: '/equipment', component: EquipmentList, name: 'equipment', meta: { requiresAuth: true } },
         { path: '/equipment/create', component: EquipmentForm, name: 'equipment.create', meta: { requiresAuth: true } },

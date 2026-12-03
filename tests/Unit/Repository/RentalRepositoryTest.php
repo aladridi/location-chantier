@@ -4,6 +4,7 @@ namespace Tests\Unit\Repository;
 use App\Entity\Rental;
 use App\Entity\Enum\RentalStatus;
 use App\Repository\RentalRepository;
+use App\Core\Database\Database;
 use App\Core\Database\DatabaseInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -120,6 +121,44 @@ class RentalRepositoryTest extends TestCase
         $this->assertCount(1, $results);
         $this->assertInstanceOf(Rental::class, $results[0]);
         $this->assertSame(RentalStatus::OVERDUE, $results[0]->getStatus());
+    }
+
+    public function testFindEndingSoonIncludesActiveRentalsThroughThirdDayInDueOrder(): void
+    {
+        if (!in_array('sqlite', \PDO::getAvailableDrivers(), true)) {
+            self::markTestSkipped('PDO SQLite is required.');
+        }
+
+        $database = new Database('sqlite::memory:', '', '');
+        $database->execute('CREATE TABLE equipment (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+        $database->execute('CREATE TABLE rentals (
+            id INTEGER PRIMARY KEY, equipment_id INTEGER NOT NULL,
+            status TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL
+        )');
+        $database->execute("INSERT INTO equipment VALUES (1, 'Perceuse')");
+
+        $rows = [
+            [1, 'active', '2026-12-01 10:00:00', '2026-12-06 23:59:59'],
+            [2, 'active', '2026-12-01 10:00:00', '2026-12-03 00:00:00'],
+            [3, 'active', '2026-12-01 10:00:00', '2026-12-04 10:00:00'],
+            [4, 'active', '2026-12-01 10:00:00', '2026-12-07 00:00:00'],
+            [5, 'active', '2026-12-01 10:00:00', '2026-12-02 23:59:59'],
+            [6, 'overdue', '2026-12-01 10:00:00', '2026-12-03 00:00:00'],
+            [7, 'returned', '2026-12-01 10:00:00', '2026-12-04 00:00:00'],
+            [8, 'pending', '2026-12-01 10:00:00', '2026-12-04 00:00:00'],
+            [9, 'active', '2026-12-04 00:00:00', '2026-12-05 00:00:00'],
+            [10, 'active', '2026-12-01 10:00:00', '2026-12-04 10:00:00'],
+        ];
+        foreach ($rows as $row) {
+            $database->execute('INSERT INTO rentals VALUES (?, 1, ?, ?, ?)', $row);
+        }
+
+        $repository = new RentalRepository($database);
+        $rentals = $repository->findEndingSoon(new \DateTimeImmutable('2026-12-03 12:00:00'));
+
+        self::assertSame([2, 3, 10, 1], array_column($rentals, 'id'));
+        self::assertSame('Perceuse', $rentals[0]['equipment_name']);
+        self::assertSame('2026-12-03', $rentals[0]['end_date']);
     }
 
     public function testHasAvailabilityConflict(): void

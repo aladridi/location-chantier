@@ -29,3 +29,25 @@ test('a successful equipment list request clears a previous equipment error', as
     assert.equal(store.error, null)
     assert.deepEqual(store.equipment, [equipment])
 })
+
+test('the equipment list includes records after the first API page', async (t) => {
+    const previousAdapter = axios.defaults.adapter
+    t.after(() => { axios.defaults.adapter = previousAdapter })
+
+    const equipment = Array.from({ length: 103 }, (_, index) => ({ id: index + 1 }))
+    const offsets = []
+    axios.defaults.adapter = async (config) => {
+        assert.equal(config.url, '/api/equipment')
+        const { scope, offset, limit } = config.params
+        assert.equal(scope, undefined)
+        offsets.push(offset)
+        return { status: 200, data: { data: equipment.slice(offset, offset + limit) } }
+    }
+
+    const store = useEquipmentStore(createPinia())
+    await store.fetchAll()
+
+    assert.deepEqual(offsets, [0, 100])
+    assert.deepEqual(store.equipment, equipment)
+    assert.equal(store.loading, false)
+})

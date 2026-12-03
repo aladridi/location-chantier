@@ -1,42 +1,50 @@
 <template>
-  <section aria-labelledby="owners-title">
-    <h1 id="owners-title" class="h3 mb-4">Propriétaires</h1>
-    <div class="card">
-      <div v-if="loading" class="card-body" role="status">Chargement des propriétaires…</div>
-      <div v-else-if="error" class="card-body">
-        <p class="alert alert-danger" role="alert">{{ error }}</p>
-        <button type="button" class="btn btn-outline-primary" @click="loadOwners(pagination.offset)">Réessayer</button>
+  <main class="management-page">
+    <header class="management-heading">
+      <h1>Propriétaires</h1>
+    </header>
+
+    <section class="management-panel management-section" aria-label="Comptes et commissions des propriétaires" :aria-busy="loading">
+      <p v-if="loading" class="management-list-state" role="status">Chargement des propriétaires…</p>
+      <div v-else-if="error" class="alert alert-danger">
+        <p role="alert">{{ error }}</p>
+        <button type="button" class="management-button" @click="loadOwners(pagination.offset)">Réessayer</button>
       </div>
-      <div v-else-if="owners.length === 0" class="card-body">Aucun propriétaire sur cette page.</div>
-      <div v-else class="table-responsive">
-        <table class="table table-striped align-middle mb-0">
-          <thead>
-            <tr>
-              <th scope="col">Identifiant</th>
-              <th scope="col">E-mail</th>
-              <th scope="col" class="text-end">Équipements</th>
-              <th scope="col">Compte</th>
-              <th scope="col">Commission plateforme</th>
+      <div v-else-if="!owners.length" class="management-list-state">
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <p>Aucun propriétaire sur cette page.</p>
+      </div>
+      <div v-else class="management-table-wrap">
+        <table class="management-table" role="table" aria-label="Propriétaires">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Identifiant</th>
+              <th scope="col" role="columnheader">E-mail</th>
+              <th scope="col" role="columnheader">Équipements</th>
+              <th scope="col" role="columnheader">Compte</th>
+              <th scope="col" role="columnheader">Commission plateforme</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="owner in owners" :key="owner.id">
-              <th scope="row" class="fw-normal">{{ owner.username }}</th>
-              <td>{{ owner.email }}</td>
-              <td class="text-end">{{ owner.equipment_count }}</td>
-              <td>{{ owner.active ? 'Actif' : 'Désactivé' }}</td>
-              <td>
+          <tbody role="rowgroup">
+            <tr v-for="owner in owners" :key="owner.id" role="row">
+              <th scope="row" role="rowheader" class="management-row-title">{{ owner.username }}</th>
+              <td role="cell" data-label="E-mail" class="management-row-wide">{{ owner.email }}</td>
+              <td role="cell" data-label="Équipements">{{ owner.equipment_count }}</td>
+              <td role="cell" data-label="Compte">
+                <span class="management-status" :class="{ active: owner.active }">{{ owner.active ? 'Actif' : 'Désactivé' }}</span>
+              </td>
+              <td role="cell" data-label="Commission plateforme" class="management-row-footer">
                 <form @submit.prevent="saveCommission(owner)">
-                  <div class="d-flex flex-wrap align-items-center gap-2">
-                    <div class="input-group input-group-sm commission-input">
+                  <div class="management-table-actions">
+                    <div class="input-group commission-input">
                       <input v-model="owner.commissionInput" type="number" min="0" max="100" step="0.01"
                              class="form-control" placeholder="À définir" :disabled="owner.savingCommission"
                              :aria-label="'Commission en pourcentage pour ' + owner.username"
                              @input="owner.commissionFeedback = ''">
-                      <span class="input-group-text">%</span>
+                      <span class="input-group-text" aria-hidden="true">%</span>
                     </div>
-                    <button type="submit" class="btn btn-sm btn-outline-primary" :disabled="owner.savingCommission">
-                      Enregistrer
+                    <button type="submit" class="management-button" :disabled="owner.savingCommission">
+                      {{ owner.savingCommission ? 'Enregistrement…' : 'Enregistrer' }}
                     </button>
                   </div>
                   <p v-if="owner.commissionFeedback" class="small mb-0 mt-1"
@@ -48,15 +56,19 @@
           </tbody>
         </table>
       </div>
-      <nav v-if="!error && (pagination.offset > 0 || pagination.has_more)" class="card-footer d-flex gap-2"
+      <nav v-if="!error && (pagination.offset > 0 || pagination.has_more)" class="management-pagination"
            aria-label="Pages de propriétaires">
-        <button type="button" class="btn btn-outline-secondary" :disabled="loading || pagination.offset === 0"
-                @click="loadOwners(Math.max(0, pagination.offset - pagination.limit))">Précédent</button>
-        <button type="button" class="btn btn-outline-secondary" :disabled="loading || !pagination.has_more"
-                @click="loadOwners(pagination.offset + pagination.limit)">Suivant</button>
+        <button type="button" class="management-button" :disabled="loading || pagination.offset === 0"
+                @click="loadOwners(Math.max(0, pagination.offset - pagination.limit))">
+          <i class="bi bi-arrow-left" aria-hidden="true"></i> Précédent
+        </button>
+        <button type="button" class="management-button" :disabled="loading || !pagination.has_more"
+                @click="loadOwners(pagination.offset + pagination.limit)">
+          Suivant <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </button>
       </nav>
-    </div>
-  </section>
+    </section>
+  </main>
 </template>
 
 <script setup>
@@ -112,9 +124,8 @@ async function saveCommission(owner) {
 onMounted(() => loadOwners())
 </script>
 
-
 <style scoped>
-.commission-input {
-  width: 10rem;
-}
+.commission-input { width: min(100%, 8.5rem); }
+.commission-input .form-control { min-height: 2.45rem; font-size: .85rem; }
+.commission-input .input-group-text { border-color: #d9dbd0; background: #f5f5ee; color: var(--muted); font-size: .82rem; }
 </style>

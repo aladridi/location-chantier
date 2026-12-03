@@ -34,8 +34,10 @@
                 <p class="mb-1">{{ quote.days }} jour(s)</p>
                 <strong>Total {{ formatMoney(quote.total_price, quote.currency) }}</strong>
               </div>
-              <button v-if="quote" class="btn btn-primary w-100" type="button" @click="reserve">Confirmer la réservation</button>
-              <button v-else class="btn btn-primary w-100" type="submit">
+              <button v-if="quote" class="btn reservation-button w-100" type="button" @click="reserve">
+                {{ quote.test_payment ? 'Continuer vers le paiement test' : 'Confirmer la réservation' }}
+              </button>
+              <button v-else class="btn reservation-button w-100" type="submit">
                 {{ authStore.isAuthenticated ? 'Vérifier et calculer le prix' : 'Se connecter pour réserver' }}
               </button>
             </fieldset>
@@ -109,7 +111,9 @@ async function reserve() {
   error.value = ''
   try {
     const booking = await catalogApi.reserve(listing.value.id, { ...dates, amount_minor: quote.value.amount_minor, currency: quote.value.currency })
-    await router.push({ name: 'rental.show', params: { id: booking.id } })
+    await router.push(booking.test_payment
+      ? { name: 'catalog.checkout', params: { id: booking.id }, query: route.query }
+      : { name: 'rental.show', params: { id: booking.id } })
   } catch (failure) {
     quote.value = null
     error.value = failure.response?.data?.error || 'Impossible de réserver ce matériel.'
@@ -122,4 +126,5 @@ async function reserve() {
 <style scoped>
 .listing-photo { width: 100%; max-height: 540px; aspect-ratio: 4 / 3; object-fit: contain; background: var(--bs-light); }
 .description { white-space: pre-line; overflow-wrap: anywhere; }
+.reservation-button { --bs-btn-color: #211b0d; --bs-btn-bg: #ffd34e; --bs-btn-hover-color: #211b0d; --bs-btn-hover-bg: #f2bf2b; --bs-btn-active-bg: #f2bf2b; --bs-btn-disabled-bg: #ffd34e; font-weight: 750; }
 </style>

@@ -91,6 +91,31 @@ class RentalTest extends TestCase
         $this->assertFalse($this->equipment->isAvailable());
     }
 
+    public function testTestPaymentConfirmationIsIdempotent(): void
+    {
+        $now = new \DateTimeImmutable();
+        $rental = new Rental(null, $this->equipment, $now, $now->modify('+1 day'), 150, isScheduled: true);
+        $rental->requireTestPayment($now);
+
+        self::assertSame('pending', $rental->getTestPaymentStatus($now));
+        self::assertTrue($rental->settleTestPayment(true, $now));
+        self::assertFalse($rental->settleTestPayment(true, $now));
+        self::assertSame(RentalStatus::ACTIVE, $rental->getStatus());
+        self::assertTrue($this->equipment->isAvailable());
+    }
+
+    public function testTestPaymentCannotBeConfirmedAtItsDeadline(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-03T13:00:00+01:00');
+        $rental = new Rental(null, $this->equipment, $now, $now->modify('+1 day'), 150, isScheduled: true);
+        $rental->requireTestPayment($now);
+        $deadline = $now->modify('+15 minutes');
+
+        self::assertSame('expired', $rental->getTestPaymentStatus($deadline));
+        $this->expectException(\DomainException::class);
+        $rental->settleTestPayment(true, $deadline);
+    }
+
     public function testRentalReturn(): void
     {
         $rental = new Rental(

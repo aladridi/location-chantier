@@ -64,6 +64,27 @@ class RentalRepository extends AbstractRepository implements RentalRepositoryInt
         return $this->hydrateMultiple($results);
     }
 
+    public function findEndingSoon(\DateTimeImmutable $now): array
+    {
+        $today = $now->setTime(0, 0);
+
+        return $this->db->query(
+            "SELECT r.id, e.name AS equipment_name, DATE(r.end_date) AS end_date
+             FROM rentals r
+             JOIN equipment e ON e.id = r.equipment_id
+             WHERE r.status = 'active'
+               AND r.start_date <= :now
+               AND r.end_date >= :today
+               AND r.end_date < :cutoff
+             ORDER BY r.end_date ASC, r.id ASC",
+            [
+                'now' => $now->format('Y-m-d H:i:s'),
+                'today' => $today->format('Y-m-d H:i:s'),
+                'cutoff' => $today->modify('+4 days')->format('Y-m-d H:i:s'),
+            ]
+        );
+    }
+
     /**
      * Trouve les locations en retard (statut 'overdue')
      */

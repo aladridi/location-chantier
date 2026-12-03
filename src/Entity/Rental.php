@@ -42,6 +42,12 @@ class Rental
     #[Column('status')]
     private RentalStatus $status;
 
+    #[Column('test_payment_status')]
+    private ?string $testPaymentStatus = null;
+
+    #[Column('test_payment_expires_at')]
+    private ?\DateTimeImmutable $testPaymentExpiresAt = null;
+
     #[Column('is_scheduled')]
     private bool $isScheduled = false;
 
@@ -103,7 +109,10 @@ class Rental
     public function getEndDate(): \DateTimeImmutable { return $this->endDate; }
     public function getTotalPrice(): float { return $this->totalPrice; }
     public function getCurrency(): Currency { return $this->currency; }
-    public function getStatus(): RentalStatus { return $this->status; }
+    public function getStatus(): RentalStatus
+    {
+        return $this->getTestPaymentStatus() === 'expired' ? RentalStatus::CANCELLED : $this->status;
+    }
     public function getPenaltyAmount(): float { return $this->penaltyAmount; }
     public function getReturnedAt(): ?\DateTimeImmutable { return $this->returnedAt; }
     public function getNotes(): ?string { return $this->notes; }
@@ -134,6 +143,13 @@ class Rental
     }
 
     public function getStatusLabel(): string {
+        $payment = $this->getTestPaymentStatus();
+        if ($payment === 'pending') {
+            return 'En attente de paiement test';
+        }
+        if ($payment === 'expired') {
+            return 'Paiement test expiré';
+        }
         return $this->isScheduled && $this->status === RentalStatus::ACTIVE && $this->startDate > new \DateTimeImmutable()
             ? 'Réservée'
             : $this->status->getLabel();
@@ -163,7 +179,7 @@ class Rental
     }
 
     public function isActive(): bool {
-        return in_array($this->status, [RentalStatus::PENDING, RentalStatus::ACTIVE, RentalStatus::OVERDUE]);
+        return $this->getStatus()->isActive();
     }
 
     public function isReturned(): bool {
@@ -193,6 +209,43 @@ class Rental
         $this->status = $status;
         $this->updatedAt = new \DateTimeImmutable();
         return $this;
+    }
+
+    public function requireTestPayment(\DateTimeImmutable $now): void
+    {
+        $this->testPaymentStatus = 'pending';
+        $this->testPaymentExpiresAt = $now->setTimezone(new \DateTimeZone('UTC'))->modify('+15 minutes');
+    }
+
+    private function testPaymentDeadline(): ?\DateTimeImmutable
+    {
+        return $this->testPaymentExpiresAt === null ? null : new \DateTimeImmutable(
+            $this->testPaymentExpiresAt->format('Y-m-d H:i:s'),
+            new \DateTimeZone('UTC')
+        );
+    }
+
+    public function getTestPaymentStatus(?\DateTimeImmutable $now = null): ?string
+    {
+        if ($this->testPaymentStatus === 'pending' && $this->testPaymentDeadline() <= ($now ?? new \DateTimeImmutable())) {
+            return 'expired';
+        }
+        return $this->testPaymentStatus;
+    }
+
+    public function settleTestPayment(bool $approved, \DateTimeImmutable $now): bool
+    {
+        $status = $this->getTestPaymentStatus($now);
+        $outcome = $approved ? 'paid' : 'failed';
+        if ($status === $outcome) {
+            return false;
+        }
+        if ($status !== 'pending') {
+            throw new \DomainException('Ce paiement test ne peut plus être modifié.');
+        }
+        $this->testPaymentStatus = $outcome;
+        $this->setStatus($approved ? RentalStatus::ACTIVE : RentalStatus::CANCELLED);
+        return true;
     }
 
     // Méthodes métier
@@ -274,8 +327,12 @@ class Rental
             'currency' => $this->currency->value,
             'penalty_amount' => $this->penaltyAmount,
             'total_with_penalties' => $this->totalPrice + $this->penaltyAmount,
-            'status' => $this->status->value,
+            'status' => $this->getStatus()->value,
             'status_label' => $this->getStatusLabel(),
+            'test_payment' => $this->testPaymentStatus === null ? null : [
+                'status' => $this->getTestPaymentStatus(),
+                'expires_at' => $this->testPaymentDeadline()?->format(DATE_ATOM),
+            ],
             'is_active' => $this->isActive(),
             'is_returned' => $this->isReturned(),
             'is_overdue' => $this->isOverdue(),

@@ -486,6 +486,7 @@ backup_*/
 *.webp
 *.svg
 *.ico
+!/public/assets/images/catalog-hero.webp
 
 # Fichiers temporaires d'upload
 *.tmp

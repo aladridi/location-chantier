@@ -18,6 +18,7 @@ class CatalogRepository
     private const NO_RENTAL_OVERLAP = "NOT EXISTS (
         SELECT 1 FROM rentals r WHERE r.equipment_id = e.id
         AND r.status IN ('pending', 'active', 'overdue')
+        AND (r.status <> 'pending' OR r.test_payment_expires_at IS NULL OR r.test_payment_expires_at > UTC_TIMESTAMP())
         AND r.start_date < ? AND r.end_date > ?
     )";
 
