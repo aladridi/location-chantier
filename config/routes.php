@@ -49,10 +49,12 @@ return function (Router $router) {
     $router->addRoute('/api/rentals', RentalController::class, 'list', 'GET');
     $router->addRoute('/api/rentals/stats', RentalController::class, 'stats', 'GET', 'admin');
     $router->addRoute('/api/rentals/recent', RentalController::class, 'recent', 'GET', 'admin');
+    $router->addRoute('/api/rentals/ending-soon', RentalController::class, 'endingSoon', 'GET', 'admin');
     $router->addRoute('/api/rentals/monthly-revenue', RentalController::class, 'monthlyRevenue', 'GET', 'admin');
     $router->addRoute('/api/rentals/monthly-bookings', RentalController::class, 'monthlyBookingAmounts', 'GET', 'admin');
     $router->addRoute('/api/rentals', RentalController::class, 'create', 'POST');
     $router->addRoute('/api/rentals/{id}/return', RentalController::class, 'return', 'POST');
+    $router->addRoute('/api/rentals/{id}/test-payment', RentalController::class, 'simulatePayment', 'POST');
     $router->addRoute('/api/rentals/estimate', RentalController::class, 'estimate', 'GET');
     $router->addRoute('/api/rentals/{id}', RentalController::class, 'show', 'GET');
     // ============================================

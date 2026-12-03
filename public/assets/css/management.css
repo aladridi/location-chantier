@@ -1,0 +1,130 @@
+.management-page, .auth-page {
+  --ink: #20231f;
+  --muted: #565b50;
+  --line: #e2e3da;
+  --accent: #ffd34e;
+  color: var(--ink);
+}
+
+.management-page {
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.5rem);
+  max-width: 100rem;
+  margin-inline: auto;
+}
+
+.management-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.25rem 2rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-radius: 1.25rem;
+  background: linear-gradient(110deg, #1d211c, #383e32);
+  color: #fff;
+}
+
+.management-heading h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.055em;
+  overflow-wrap: anywhere;
+}
+
+.management-heading p { max-width: 47ch; margin: .45rem 0 0; color: #e1e3d9; }
+
+.management-action, .management-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-height: 2.85rem;
+  padding: .6rem .9rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  font-size: .9rem;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+
+.management-action { background: var(--accent); color: #211b0d; }
+.management-action:hover { background: #ffe487; color: #211b0d; }
+.management-button { border-color: var(--line); background: #fff; color: var(--ink); }
+.management-button:hover { background: #f2f2eb; color: var(--ink); }
+.management-heading .management-button { border-color: #8d9187; background: transparent; color: #fff; }
+.management-heading .management-button:hover { background: #ffffff19; }
+:is(.management-page, .auth-page) :is(a, button, input, select, textarea):focus-visible { outline: 2px solid #735709; outline-offset: 3px; }
+.management-heading a:focus-visible { outline-color: #ffe487; }
+:is(.management-page, .auth-page) button:disabled { opacity: .65; cursor: default; }
+
+.management-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 4px 14px #21231b08;
+}
+
+.management-section { padding: clamp(1rem, 2vw, 1.5rem); }
+.management-section-title { margin: 0 0 1rem; font-size: 1.2rem; font-weight: 780; letter-spacing: -.03em; }
+.management-section :is(.form-control, .form-select) { min-height: 2.85rem; border-color: #d9dbd0; border-radius: .65rem; background-color: #fafaf7; color: var(--ink); }
+.management-section :is(.form-control, .form-select):focus { border-color: #927217; box-shadow: 0 0 0 .18rem #ffd34e65; }
+.management-section :is(.form-control, .form-select).is-invalid { border-color: var(--bs-danger); }
+.management-section .form-label { margin-bottom: .4rem; font-size: .86rem; font-weight: 700; }
+.management-section .form-check-input:checked { border-color: #6e5305; background-color: #6e5305; }
+
+.management-form { width: min(100%, 58rem); }
+.management-form-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.management-list-state { display: grid; min-height: 9rem; place-content: center; justify-items: center; gap: .4rem; padding: 1.25rem; color: var(--muted); text-align: center; }
+.management-list-state i { font-size: 1.4rem; }
+.management-list-state p { margin: 0; }
+.management-table-wrap { min-width: 0; overflow-x: auto; }
+.management-table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; text-align: left; }
+.management-table th, .management-table td { padding: .85rem clamp(.75rem, 1.5vw, 1.25rem); vertical-align: middle; overflow-wrap: anywhere; }
+.management-table thead th { background: #f5f5ee; color: var(--muted); font-size: .79rem; }
+.management-table tbody { font-size: .9rem; }
+.management-table tbody th { font-weight: 750; }
+.management-table tbody tr + tr > * { border-top: 1px solid var(--line); }
+.management-table tbody tr:hover { background: #fafaf6; }
+.management-table-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.management-table-actions :is(.management-button, .management-action) { min-height: 2.45rem; padding: .45rem .65rem; font-size: .82rem; }
+.management-table-actions .action-danger { color: #8d3931; }
+.management-table-actions .action-danger:hover { background: #fae9df; }
+.management-row-note { display: block; margin-top: .15rem; color: var(--muted); font-size: .82rem; font-weight: 400; }
+.management-pagination { display: flex; justify-content: end; flex-wrap: wrap; gap: .55rem; padding-top: 1rem; }
+.management-status { display: inline-flex; align-items: center; gap: .33rem; padding: .25rem .55rem; border-radius: .4rem; background: #f2f2eb; color: #454a3d; font-size: .77rem; font-weight: 750; }
+.management-status:is(.active, .returned) { background: #e5eee1; color: #345240; }
+.management-status:is(.overdue, .damaged) { background: #fae9df; color: #7d3e2f; }
+.management-status.pending { background: #fff0bd; color: #634a00; }
+.management-dialog { width: min(28rem, calc(100% - 2rem)); padding: clamp(1rem, 3vw, 1.5rem); color: var(--ink); overflow-wrap: anywhere; }
+.management-dialog::backdrop { background: #20231f99; }
+.management-dialog .management-form-actions { justify-content: end; }
+.management-dialog .btn { border-radius: .65rem; }
+
+@media (max-width: 1100px) {
+  .management-table-wrap { overflow: visible; }
+  .management-table, .management-table tbody { display: block; }
+  .management-table thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .management-table tbody { display: grid; gap: .7rem; }
+  .management-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem 1rem;
+    padding: .85rem;
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+  }
+  .management-table tbody :is(th, td), .management-table tbody tr + tr > * { display: block; padding: 0; border: 0; }
+  .management-table [data-label]::before { display: block; margin-bottom: .12rem; color: var(--muted); font-size: .74rem; font-weight: 700; content: attr(data-label); }
+  .management-table :is(.management-row-title, .management-row-wide) { grid-column: 1 / -1; }
+  .management-table td.management-row-footer { grid-column: 1 / -1; padding-top: .65rem; border-top: 1px solid var(--line); }
+}
+
+@media (max-width: 575.98px) {
+  .management-heading :is(.management-action, .management-button) { width: 100%; }
+}

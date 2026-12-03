@@ -1,19 +1,16 @@
 <template>
-  <div>
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h1 class="h3">
-        <i class="bi bi-person-plus me-2"></i>
-        {{ isEdit ? 'Modifier le client' : 'Nouveau client' }}
-      </h1>
-      <router-link to="/clients" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left me-2"></i>Retour
+  <main class="management-page">
+    <header class="management-heading">
+      <h1>{{ isEdit ? 'Modifier le client' : 'Nouveau client' }}</h1>
+      <router-link :to="{ name: 'clients' }" class="management-button">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> Clients
       </router-link>
-    </div>
+    </header>
 
-    <div class="card">
-      <div class="card-body">
+    <section class="management-panel management-section management-form" aria-labelledby="client-details-title">
+        <h2 id="client-details-title" class="management-section-title">Coordonnées</h2>
         <div v-if="errors.general" class="alert alert-danger" role="alert">{{ errors.general }}</div>
-        <div v-if="loadingClient" class="text-center py-3">Chargement du client...</div>
+        <p v-if="loadingClient" class="management-list-state" role="status">Chargement du client…</p>
         <form v-else-if="!loadFailed" @submit.prevent="saveClient">
           <div class="row g-3">
             <div class="col-md-6">
@@ -110,18 +107,17 @@
               >
             </div>
 
-            <div class="col-12">
-              <button type="submit" class="btn btn-primary" :disabled="saving">
-                <span v-if="saving" class="spinner-border spinner-border-sm me-2"></span>
-                {{ isEdit ? 'Mettre à jour' : 'Créer' }}
+            <div class="col-12 management-form-actions">
+              <button type="submit" class="management-action" :disabled="saving">
+                <span v-if="saving" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                {{ isEdit ? 'Enregistrer les modifications' : 'Créer le client' }}
               </button>
-              <router-link to="/clients" class="btn btn-secondary ms-2">Annuler</router-link>
+              <router-link :to="{ name: 'clients' }" class="management-button">Annuler</router-link>
             </div>
           </div>
         </form>
-      </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </template>
 
 <script setup>

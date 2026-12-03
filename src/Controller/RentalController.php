@@ -7,6 +7,7 @@ use App\Entity\Rental;
 use App\Entity\Enum\Currency;
 use App\Entity\User;
 use App\Service\RentalService;
+use App\Service\Payment\IpayTestMode;
 use App\Repository\EquipmentRepository;
 use App\Repository\CatalogRepository;
 use App\Service\PricingStrategy\Calculator\PriceCalculator;
@@ -53,13 +54,37 @@ class RentalController
 
             return (new Response())->json([
                 'success' => true,
-                'data' => $this->serializeRental($rental, $user)
+                'data' => $this->serializeRental($rental, $user) + [
+                    'can_simulate_payment' => IpayTestMode::enabledFor($request)
+                        && $rental->getRenter()?->getId() === $user->getId()
+                        && $rental->getTestPaymentStatus() === 'pending',
+                ]
             ]);
         } catch (\Exception $e) {
             return (new Response())->json([
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    public function simulatePayment(Request $request, int $id): Response
+    {
+        if (!IpayTestMode::enabledFor($request)) {
+            return (new Response())->json(['error' => 'Paiement test introuvable.'], 404);
+        }
+        $outcome = $request->toArray()['outcome'] ?? null;
+        if (!in_array($outcome, ['paid', 'failed'], true)) {
+            return (new Response())->json(['error' => 'Résultat de paiement test invalide.'], 400);
+        }
+        $user = $request->getUser();
+        try {
+            $rental = $this->rentalService->settleTestPayment($user, $id, $outcome === 'paid');
+        } catch (\OutOfBoundsException $error) {
+            return (new Response())->json(['error' => $error->getMessage()], 404);
+        } catch (\DomainException $error) {
+            return (new Response())->json(['error' => $error->getMessage()], 409);
+        }
+        return (new Response())->json(['success' => true, 'data' => $this->serializeRental($rental, $user)]);
     }
 
     public function create(Request $request): Response
@@ -193,6 +218,14 @@ class RentalController
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    public function endingSoon(Request $request): Response
+    {
+        return (new Response())->json([
+            'success' => true,
+            'data' => $this->rentalService->getRentalsEndingSoon(),
+        ]);
     }
 
     // ✅ AJOUT DE LA MÉTHODE monthlyRevenue()

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="authStore.loading" class="d-flex justify-content-center align-items-center" style="min-height: 100vh;">
+  <div v-if="authStore.loading && !route.meta.public" class="d-flex justify-content-center align-items-center" style="min-height: 100vh;">
     <div class="text-center">
       <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
         <span class="visually-hidden">Chargement...</span>
@@ -9,19 +9,20 @@
   </div>
 
   <div v-else-if="$route.meta.catalog">
-    <header class="border-bottom bg-light">
-      <nav class="container d-flex flex-wrap gap-3 align-items-center justify-content-between py-3" aria-label="Navigation principale">
-        <router-link :to="{ name: 'catalog' }" class="text-dark fw-bold text-decoration-none">
-          <i class="bi bi-tools me-2" aria-hidden="true"></i>Location Chantier
+    <header class="catalog-topbar">
+      <nav class="container catalog-nav" aria-label="Navigation principale">
+        <router-link :to="{ name: 'catalog' }" class="catalog-brand">
+          <span class="catalog-brand-icon" aria-hidden="true"><i class="bi bi-tools"></i></span>
+          Location Chantier
         </router-link>
-        <div class="d-flex flex-wrap gap-3 align-items-center">
+        <div class="catalog-nav-links">
           <template v-if="authStore.isAuthenticated">
             <router-link :to="{ name: 'equipment' }">Mes équipements</router-link>
             <router-link :to="{ name: 'rentals' }">Mes locations</router-link>
           </template>
           <template v-else>
             <router-link :to="{ name: 'login', query: { redirect: $route.fullPath } }">Connexion</router-link>
-            <router-link :to="{ name: 'register', query: { redirect: $route.fullPath } }">Inscription</router-link>
+            <router-link :to="{ name: 'register', query: { redirect: $route.fullPath } }" class="catalog-register">Inscription</router-link>
           </template>
         </div>
       </nav>
@@ -29,29 +30,30 @@
     <router-view />
   </div>
 
-  <div v-else-if="!authStore.isAuthenticated">
+  <div v-else-if="route.meta.public || !authStore.isAuthenticated">
     <router-view></router-view>
   </div>
 
   <div v-else>
-    <div class="d-flex" id="wrapper">
+    <div class="d-flex" id="wrapper" :class="{ 'management-shell': usesManagementStyle }" @keydown.esc="closeMobileNavigation">
       <!-- Sidebar -->
-      <div class="bg-dark text-white" id="sidebar-wrapper">
+      <div id="sidebar-wrapper" class="bg-dark text-white" :class="{ toggled: mobileNavigationOpen }">
         <div class="sidebar-heading text-center py-4 fs-4 fw-bold text-uppercase border-bottom">
-          <i class="bi bi-tools me-2"></i>Location
+          <i class="bi bi-tools me-2" aria-hidden="true"></i>{{ usesManagementStyle ? 'Location Chantier' : 'Location' }}
         </div>
-        <div class="list-group list-group-flush my-3">
+        <nav ref="managementNav" class="list-group list-group-flush my-3" aria-label="Navigation de gestion" @click="closeMobileNavigation">
           <router-link
               v-if="authStore.isAdmin"
               to="/dashboard"
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"
           >
-            <i class="bi bi-speedometer2 me-2"></i>Dashboard
+            <i class="bi bi-speedometer2 me-2" aria-hidden="true"></i>Tableau de bord
           </router-link>
           <router-link
               to="/equipment"
               class="list-group-item list-group-item-action bg-transparent text-white"
+              :class="{ active: route.name === 'equipment.create' || route.name === 'equipment.edit' }"
               active-class="active"
           >
             <i class="bi bi-tools me-2"></i>Mes équipements
@@ -68,6 +70,7 @@
               v-if="authStore.isAdmin"
               to="/clients"
               class="list-group-item list-group-item-action bg-transparent text-white"
+              :class="{ active: route.name?.startsWith('client.') }"
               active-class="active"
           >
             <i class="bi bi-people me-2"></i>Clients
@@ -75,6 +78,7 @@
           <router-link
               to="/rentals"
               class="list-group-item list-group-item-action bg-transparent text-white"
+              :class="{ active: route.name?.startsWith('rental.') || route.name?.startsWith('rentals.') }"
               active-class="active"
           >
             <i class="bi bi-clock-history me-2"></i>Locations
@@ -90,9 +94,9 @@
              @click.prevent="handleLogout">
             <i class="bi bi-box-arrow-right me-2"></i>Déconnexion
           </a>
-        </div>
+        </nav>
 
-        <div class="position-absolute bottom-0 w-100 p-3 border-top">
+        <div class="sidebar-account position-absolute bottom-0 w-100 p-3 border-top">
           <div class="d-flex align-items-center">
             <div class="bg-success rounded-circle p-1 me-2"></div>
             <div class="small">
@@ -102,23 +106,25 @@
           </div>
         </div>
       </div>
+      <div v-if="usesManagementStyle && mobileNavigationOpen" class="management-menu-backdrop" aria-hidden="true" @click="closeMobileNavigation"></div>
 
       <!-- Page Content -->
       <div id="page-content-wrapper" class="w-100">
-        <nav class="navbar navbar-expand-lg navbar-light bg-light border-bottom">
+        <header class="navbar navbar-expand-lg navbar-light bg-light border-bottom">
           <div class="container-fluid">
-            <button class="btn" id="menu-toggle" @click="toggleSidebar">
-              <i class="bi bi-list fs-4"></i>
+            <button id="menu-toggle" ref="menuButton" class="btn" type="button" aria-label="Menu de gestion"
+                    aria-controls="sidebar-wrapper" :aria-expanded="mobileNavigationOpen" @click="toggleMobileNavigation">
+              <i class="bi bi-list fs-4" aria-hidden="true"></i>
             </button>
             <span class="navbar-text ms-3">
-                            <i class="bi bi-calendar3 me-1"></i> {{ currentDate }}
-                        </span>
-            <div class="ms-auto">
+              <i class="bi bi-calendar3 me-1" aria-hidden="true"></i> {{ usesManagementStyle ? managementDate : currentDate }}
+            </span>
+            <div v-if="!usesManagementStyle" class="ms-auto">
               <span class="badge bg-success">En ligne</span>
             </div>
           </div>
-        </nav>
-        <div class="container-fluid px-4 py-4">
+        </header>
+        <div class="container-fluid" :class="usesManagementStyle ? 'management-content' : 'px-4 py-4'">
           <router-view></router-view>
         </div>
       </div>
@@ -127,22 +133,40 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
+const usesManagementStyle = computed(() => route.meta.requiresAuth)
+const mobileNavigationOpen = ref(false)
+const menuButton = ref(null)
+const managementNav = ref(null)
 
 const currentDate = computed(() => {
   return new Date().toLocaleString('fr-FR')
 })
+const managementDate = computed(() => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date()))
 
-const toggleSidebar = () => {
-  const sidebar = document.getElementById('sidebar-wrapper')
-  if (sidebar) {
-    sidebar.classList.toggle('toggled')
+watch(() => route.fullPath, () => { mobileNavigationOpen.value = false })
+
+async function toggleMobileNavigation() {
+  if (mobileNavigationOpen.value) {
+    closeMobileNavigation()
+    return
   }
+
+  mobileNavigationOpen.value = true
+  await nextTick()
+  managementNav.value?.querySelector('a')?.focus()
+}
+
+function closeMobileNavigation() {
+  if (!mobileNavigationOpen.value) return
+  mobileNavigationOpen.value = false
+  menuButton.value?.focus()
 }
 
 const handleLogout = async () => {
@@ -153,6 +177,32 @@ const handleLogout = async () => {
 </script>
 
 <style scoped>
+.catalog-topbar { border-bottom: 1px solid #dedfd5; background: #fff; }
+.catalog-nav, .catalog-nav-links, .catalog-brand { display: flex; align-items: center; }
+.catalog-nav {
+  --bs-gutter-x: clamp(1.5rem, 5vw, 3rem);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .55rem 1rem;
+  min-height: 4.25rem;
+  padding-block: .7rem;
+}
+
+.catalog-nav a { color: #20231f; text-decoration: none; }
+.catalog-nav a:focus-visible { outline: 2px solid #6e5305; outline-offset: 3px; }
+.catalog-brand { gap: .6rem; font-size: 1.05rem; font-weight: 850; letter-spacing: -.035em; }
+.catalog-brand-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .55rem; background: #ffd34e; }
+.catalog-nav-links { flex-wrap: wrap; gap: .35rem clamp(.8rem, 2vw, 1.5rem); font-size: .9rem; font-weight: 650; }
+.catalog-nav-links a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.catalog-register { padding: .5rem .85rem; border: 1px solid #dedfd5; border-radius: .55rem; }
+
+@media (max-width: 575.98px) {
+  .catalog-nav { column-gap: .65rem; }
+  .catalog-brand { gap: .45rem; font-size: 1rem; }
+  .catalog-nav-links { gap: .35rem .65rem; font-size: .85rem; }
+  .catalog-register { padding-inline: .55rem; }
+}
+
 #sidebar-wrapper {
   position: fixed;
   left: 0;
@@ -179,6 +229,7 @@ const handleLogout = async () => {
 
 #page-content-wrapper {
   margin-left: 250px;
+  min-width: 0;
   min-height: 100vh;
 }
 
@@ -189,17 +240,67 @@ const handleLogout = async () => {
   font-size: 1.5rem;
 }
 
+.management-shell { background: #f7f7f2; }
+.management-shell #sidebar-wrapper {
+  display: flex;
+  flex-direction: column;
+  background: #22261f !important;
+}
+.management-shell .sidebar-heading {
+  flex: none;
+  border-color: #494e42 !important;
+  font-size: 1.06rem !important;
+  letter-spacing: -.025em;
+  text-transform: none !important;
+}
+.management-shell .sidebar-heading i { color: #ffd34e; }
+.management-shell #sidebar-wrapper nav { min-height: 0; padding: 0 .65rem; overflow-y: auto; }
+.management-shell #sidebar-wrapper .list-group-item {
+  padding: .7rem .75rem;
+  border-radius: .55rem;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.management-shell #sidebar-wrapper .list-group-item i { margin-right: .55rem; }
+.management-shell #sidebar-wrapper .list-group-item.active { background: #ffd34e !important; color: #211b0d !important; }
+.management-shell #sidebar-wrapper .list-group-item:focus-visible { z-index: 1; outline: 2px solid #fff0b8; outline-offset: -2px; }
+.management-shell .sidebar-account {
+  position: static !important;
+  margin-top: auto;
+  border-color: #494e42 !important;
+  overflow-wrap: anywhere;
+}
+.management-shell .navbar { background: #fff !important; }
+.management-shell .navbar > div { min-height: 3.25rem; justify-content: flex-end; padding-inline: clamp(1rem, 3vw, 2rem); }
+.management-shell .navbar-text { color: #505448; font-size: .86rem; }
+.management-shell .management-content { padding: clamp(1rem, 3vw, 2rem); }
+.management-shell #menu-toggle { display: none; color: #20231f; }
+.management-shell #menu-toggle:focus-visible { outline: 2px solid #735709; outline-offset: 2px; }
+.management-menu-backdrop { display: none; }
+
 @media (max-width: 768px) {
   #sidebar-wrapper {
     margin-left: -250px;
+    visibility: hidden;
   }
 
   #sidebar-wrapper.toggled {
     margin-left: 0;
+    visibility: visible;
   }
 
   #page-content-wrapper {
     margin-left: 0;
   }
+
+  .management-shell .navbar { position: sticky; top: 0; z-index: 1001; min-height: 3.75rem; padding-block: .25rem; }
+  .management-shell .navbar > div { min-height: 3.15rem; justify-content: space-between; }
+  .management-shell #menu-toggle { display: inline-flex; align-items: center; padding: .3rem .55rem; }
+  .management-shell #sidebar-wrapper { top: 3.75rem; height: calc(100dvh - 3.75rem); }
+  .management-menu-backdrop { position: fixed; inset: 3.75rem 0 0; z-index: 999; display: block; background: #20231f66; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar-wrapper { transition: none; }
 }
 </style>

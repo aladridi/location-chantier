@@ -194,17 +194,32 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
         return $rows ? $this->hydrate($rows[0]) : null;
     }
 
+    public function findIdsWithRentalHistory(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $rows = $this->db->query(
+            "SELECT DISTINCT equipment_id FROM rentals WHERE equipment_id IN ($placeholders)",
+            $ids
+        );
+
+        return array_column($rows, 'equipment_id');
+    }
+
     public function deleteWithoutRentalHistory(int $id): bool
     {
         $this->db->beginTransaction();
         try {
             $equipment = $this->lockForRental($id);
-            $rentals = $this->db->query('SELECT id FROM rentals WHERE equipment_id = ? LIMIT 1', [$id]);
-            if ($equipment && !$rentals) {
+            $hasHistory = $this->findIdsWithRentalHistory([$id]) !== [];
+            if ($equipment && !$hasHistory) {
                 $this->delete($id);
             }
             $this->db->commit();
-            return !$rentals;
+            return !$hasHistory;
         } catch (\Throwable $error) {
             $this->db->rollback();
             throw $error;

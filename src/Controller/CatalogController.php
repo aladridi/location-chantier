@@ -13,6 +13,7 @@ use App\Repository\CategoryRepository;
 use App\Repository\EquipmentImageRepository;
 use App\Repository\EquipmentRepository;
 use App\Service\RentalService;
+use App\Service\Payment\IpayTestMode;
 
 class CatalogController
 {
@@ -197,7 +198,10 @@ class CatalogController
             $this->validateBookingDates($period);
             $user = $request->getUser();
             if (!$confirm) {
-                return $this->success($this->rentals->quoteReservation($user, $id, $period));
+                $quote = $this->rentals->quoteReservation($user, $id, $period);
+                $quote['test_payment'] = IpayTestMode::enabledFor($request)
+                    && $quote['currency'] === Currency::TND->value && $quote['amount_minor'] > 0;
+                return $this->success($quote);
             }
 
             $hasMinorAmount = array_key_exists('amount_minor', $data);
@@ -209,11 +213,12 @@ class CatalogController
             if (!is_int($price) || $price < 0 || $currency === null || (!$hasMinorAmount && $currency !== Currency::EUR)) {
                 throw new \InvalidArgumentException('Calcule le prix avant de confirmer la réservation.');
             }
-            $rental = $this->rentals->reserveForDates($user, $id, $period, $price, $currency);
+            $rental = $this->rentals->reserveForDates($user, $id, $period, $price, $currency, IpayTestMode::enabledFor($request));
             return $this->success([
                 'id' => $rental->getId(),
                 'total_price' => $rental->getTotalPrice(),
                 'currency' => $rental->getCurrency()->value,
+                'test_payment' => $rental->getTestPaymentStatus() !== null,
             ], 201);
         } catch (\InvalidArgumentException $error) {
             return $this->error($error->getMessage(), 400);

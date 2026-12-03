@@ -52,17 +52,23 @@ class EquipmentController
             $offset = max(0, (int) $request->get('offset', 0));
             $pagination = Criteria::create()
                 ->orderBy('e.name', 'ASC')
+                ->orderBy('e.id', 'ASC')
                 ->limit($limit)
                 ->offset($offset);
 
             $equipments = $this->repository->search($filters, $pagination);
             $stats = $user->isAdmin() && !$rentable ? $this->repository->getStatistics() : null;
+            $rentalHistory = $rentable ? [] : array_fill_keys($this->repository->findIdsWithRentalHistory(
+                array_map(static fn (Equipment $equipment): int => $equipment->getId(), $equipments)
+            ), true);
 
             $equipmentsData = [];
             foreach ($equipments as $equipment) {
                 $data = $equipment->toArray();
                 if ($rentable) {
                     unset($data['serial_number'], $data['last_maintenance'], $data['maintenance_alert']);
+                } else {
+                    $data['can_delete'] = !isset($rentalHistory[$equipment->getId()]);
                 }
 
                 $mainImage = $this->imageRepository->findMainImage($equipment->getId());
@@ -214,7 +220,7 @@ class EquipmentController
 
         try {
             if (!$this->repository->deleteWithoutRentalHistory($id)) {
-                return (new Response())->json(['error' => 'Ce matériel est lié à une location'], 409);
+                return (new Response())->json(['error' => 'Suppression impossible. Ce matériel est lié à une location.'], 409);
             }
 
             return (new Response())->json([

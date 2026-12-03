@@ -32,6 +32,11 @@ export const useRentalStore = defineStore('rental', {
             return response.data.data
         },
 
+        async simulatePayment(id, outcome) {
+            const response = await axios.post('/api/rentals/' + id + '/test-payment', { outcome })
+            return response.data.data
+        },
+
         async fetchStats(currency = 'EUR') {
             try {
                 const response = await axios.get('/api/rentals/stats', { params: { currency } })
@@ -48,6 +53,11 @@ export const useRentalStore = defineStore('rental', {
             } catch (error) {
                 console.error('Error fetching recent rentals:', error)
             }
+        },
+
+        async fetchEndingSoon() {
+            const response = await axios.get('/api/rentals/ending-soon')
+            return response.data.data
         },
 
         async fetchMonthlyBookingAmounts(currency = 'EUR') {

@@ -1,154 +1,121 @@
 <template>
-  <div>
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h1 class="h3">
-        <i class="bi bi-calendar-plus me-2"></i>
-        {{ isEdit ? 'Détails de la location' : 'Nouvelle location' }}
-      </h1>
-      <router-link to="/rentals" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left me-2"></i>Retour
+  <main class="management-page">
+    <header class="management-heading">
+      <h1>{{ isEdit ? 'Détails de la location' : 'Nouvelle location' }}</h1>
+      <router-link :to="{ name: 'rentals' }" class="management-button">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> Locations
       </router-link>
-    </div>
+    </header>
 
-    <div class="card">
-      <div class="card-body">
-        <p v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</p>
-        <p v-if="isEdit && !rental && !errorMessage">Chargement…</p>
-        <form @submit.prevent="saveRental" v-if="!isEdit">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label for="equipment_id" class="form-label">Équipement *</label>
-              <select class="form-select" id="equipment_id" v-model="form.equipment_id" @change="estimatePrice" required>
-                <option value="">Sélectionner un équipement</option>
-                <option v-for="item in availableEquipment" :key="item.id" :value="item.id">
-                  {{ item.name }} - {{ formatMoney(item.daily_rate, item.currency) }}/jour
-                </option>
-              </select>
+    <p v-if="errorMessage" class="alert alert-danger mb-0" role="alert">{{ errorMessage }}</p>
+
+    <section v-if="!isEdit" class="management-panel management-section management-form" aria-labelledby="rental-form-title">
+      <h2 id="rental-form-title" class="management-section-title">Équipement et durée</h2>
+      <form class="row g-3" @submit.prevent="saveRental">
+        <div class="col-12">
+          <label for="equipment_id" class="form-label">Équipement *</label>
+          <select id="equipment_id" v-model="form.equipment_id" class="form-select" required @change="estimatePrice">
+            <option value="">Sélectionner un équipement</option>
+            <option v-for="item in availableEquipment" :key="item.id" :value="item.id">
+              {{ item.name }} – {{ formatMoney(item.daily_rate, item.currency) }} / jour
+            </option>
+          </select>
+        </div>
+        <div class="col-sm-6">
+          <label for="days" class="form-label">Nombre de jours *</label>
+          <input id="days" v-model.number="form.days" type="number" class="form-control" min="1" required @input="estimatePrice">
+        </div>
+        <div class="col-sm-6">
+          <label for="strategy" class="form-label">Stratégie de tarification</label>
+          <select id="strategy" v-model="form.strategy" class="form-select" @change="estimatePrice">
+            <option value="">Automatique</option>
+            <option value="daily">Journalier</option>
+            <option value="weekly">Hebdomadaire</option>
+            <option value="monthly">Mensuel</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <div class="rental-estimate" role="status">
+            <div>
+              <h3>Estimation du prix</h3>
+              <p v-if="estimating">Calcul en cours…</p>
+              <p v-else-if="estimation">{{ estimation.breakdown?.strategy || 'Tarification automatique' }}</p>
+              <p v-else>Sélectionnez un équipement et une durée.</p>
             </div>
-
-            <div class="col-md-3">
-              <label for="days" class="form-label">Nombre de jours *</label>
-              <input
-                  type="number"
-                  class="form-control"
-                  id="days"
-                  v-model.number="form.days"
-                  min="1"
-                  required
-                  @input="estimatePrice"
-              >
-            </div>
-
-            <div class="col-md-3">
-              <label for="strategy" class="form-label">Stratégie de tarification</label>
-              <select class="form-select" id="strategy" v-model="form.strategy" @change="estimatePrice">
-                <option value="">Automatique</option>
-                <option value="daily">Journalier</option>
-                <option value="weekly">Hebdomadaire</option>
-                <option value="monthly">Mensuel</option>
-              </select>
-            </div>
-
-            <div class="col-md-6">
-              <div class="card bg-light">
-                <div class="card-body">
-                  <h6 class="card-title">Estimation du prix</h6>
-                  <div v-if="estimating" class="text-center">
-                    <div class="spinner-border spinner-border-sm text-primary" role="status">
-                      <span class="visually-hidden">Chargement...</span>
-                    </div>
-                  </div>
-                  <div v-else-if="estimation">
-                    <p class="mb-1">
-                      Prix estimé :
-                      <strong>{{ formatMoney(estimation.best_price, estimation.currency) }}</strong>
-                    </p>
-                    <small class="text-muted">
-                      Stratégie : {{ estimation.breakdown?.strategy || 'Automatique' }}
-                    </small>
-                  </div>
-                  <div v-else class="text-muted">
-                    <small>Sélectionnez un équipement et une durée</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-12">
-              <button type="submit" class="btn btn-primary" :disabled="saving || !form.equipment_id || !form.days">
-                <span v-if="saving" class="spinner-border spinner-border-sm me-2"></span>
-                Créer la location
-              </button>
-              <router-link to="/rentals" class="btn btn-secondary ms-2">Annuler</router-link>
-            </div>
-          </div>
-        </form>
-
-        <div v-else-if="rental">
-          <div class="row">
-            <div class="col-md-6">
-              <dl class="row">
-                <dt class="col-sm-4">ID</dt>
-                <dd class="col-sm-8">#{{ rental.id }}</dd>
-
-                <dt class="col-sm-4">Client</dt>
-                <dd class="col-sm-8">{{ rental.client_name }}</dd>
-
-                <dt class="col-sm-4">Équipement</dt>
-                <dd class="col-sm-8">{{ rental.equipment_name }}</dd>
-
-                <dt class="col-sm-4">Période</dt>
-                <dd class="col-sm-8">
-                  {{ formatDate(rental.start_date) }} → {{ formatDate(rental.end_date) }}
-                  <br>
-                  <small class="text-muted">{{ rental.duration_in_days }} jours</small>
-                </dd>
-              </dl>
-            </div>
-            <div class="col-md-6">
-              <dl class="row">
-                <dt class="col-sm-4">Prix total</dt>
-                <dd class="col-sm-8"><strong>{{ formatMoney(rental.total_price, rental.currency) }}</strong></dd>
-
-                <template v-if="rental.commission">
-                  <dt class="col-sm-4">Commission plateforme</dt>
-                  <dd class="col-sm-8">
-                    {{ formatMoney(rental.commission.platform_amount_minor / minorPerUnit(rental.currency), rental.currency) }}
-                    <span class="text-muted">({{ formatCommissionRate(rental.commission.rate_basis_points / 10000) }})</span>
-                  </dd>
-                  <dt class="col-sm-4">Part propriétaire</dt>
-                  <dd class="col-sm-8">{{ formatMoney(rental.commission.owner_amount_minor / minorPerUnit(rental.currency), rental.currency) }}</dd>
-                </template>
-                <template v-else-if="rental.commission === null">
-                  <dt class="col-sm-4">Commission plateforme</dt>
-                  <dd class="col-sm-8 text-muted">Non définie à la réservation</dd>
-                </template>
-
-                <dt class="col-sm-4">Pénalités</dt>
-                <dd class="col-sm-8">{{ formatMoney(rental.penalty_amount, rental.currency) }}</dd>
-
-                <dt class="col-sm-4">Statut</dt>
-                <dd class="col-sm-8">
-                                    <span class="badge" :class="getStatusBadge(rental.status)">
-                                        {{ rental.status_label }}
-                                    </span>
-                </dd>
-
-                <dt class="col-sm-4">Actions</dt>
-                <dd class="col-sm-8">
-                  <button v-if="rental.can_return"
-                          class="btn btn-sm btn-success"
-                          @click="returnRental">
-                    <i class="bi bi-arrow-return-left me-2"></i>Retourner
-                  </button>
-                </dd>
-              </dl>
-            </div>
+            <strong v-if="!estimating && estimation">{{ formatMoney(estimation.best_price, estimation.currency) }}</strong>
           </div>
         </div>
-      </div>
+        <div class="col-12 management-form-actions">
+          <button type="submit" class="management-action" :disabled="saving || !form.equipment_id || !form.days">
+            <span v-if="saving" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            Créer la location
+          </button>
+          <router-link :to="{ name: 'rentals' }" class="management-button">Annuler</router-link>
+        </div>
+      </form>
+    </section>
+
+    <div v-else-if="rental" class="rental-detail-grid">
+      <section class="management-panel management-section" aria-labelledby="rental-summary-title">
+        <div class="rental-detail-heading">
+          <h2 id="rental-summary-title" class="management-section-title">Location #{{ rental.id }}</h2>
+          <span class="management-status" :class="rental.status">{{ rental.status_label }}</span>
+        </div>
+        <dl class="rental-details">
+          <div><dt>Client</dt><dd>{{ rental.client_name }}</dd></div>
+          <div><dt>Équipement</dt><dd>{{ rental.equipment_name }}</dd></div>
+          <div>
+            <dt>Période</dt>
+            <dd>Du {{ formatDate(rental.start_date) }} au {{ formatDate(rental.end_date) }}</dd>
+          </div>
+          <div><dt>Durée</dt><dd>{{ rental.duration_in_days }} {{ rental.duration_in_days === 1 ? 'jour' : 'jours' }}</dd></div>
+        </dl>
+        <div v-if="rental.test_payment" class="border-top pt-3 mb-3">
+          <h3 class="h6">Paiement iPay simulé</h3>
+          <p role="status">{{ paymentMessages[rental.test_payment.status] }}</p>
+          <p v-if="rental.test_payment.status === 'pending'" class="small text-muted">
+            Créneau réservé jusqu’au {{ new Date(rental.test_payment.expires_at).toLocaleString('fr-FR') }}.
+          </p>
+          <router-link v-if="rental.can_simulate_payment" :to="{ name: 'catalog.checkout', params: { id: rental.id } }" class="management-action">
+            Continuer vers le paiement test
+          </router-link>
+        </div>
+        <button v-if="rental.can_return" type="button" class="management-action" :disabled="returning" @click="returnRental">
+          <i class="bi bi-arrow-return-left" aria-hidden="true"></i> {{ returning ? 'Retour en cours…' : 'Retourner le matériel' }}
+        </button>
+      </section>
+
+      <section class="management-panel management-section" aria-labelledby="rental-amounts-title">
+        <h2 id="rental-amounts-title" class="management-section-title">Montants</h2>
+        <dl class="rental-details">
+          <div class="rental-total">
+            <dt>Prix total</dt><dd>{{ formatMoney(rental.total_price, rental.currency) }}</dd>
+          </div>
+          <template v-if="rental.commission">
+            <div>
+              <dt>Commission plateforme</dt>
+              <dd>
+                {{ formatMoney(rental.commission.platform_amount_minor / minorPerUnit(rental.currency), rental.currency) }}
+                <span class="management-row-note">{{ formatCommissionRate(rental.commission.rate_basis_points / 10000) }}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Part propriétaire</dt>
+              <dd>{{ formatMoney(rental.commission.owner_amount_minor / minorPerUnit(rental.currency), rental.currency) }}</dd>
+            </div>
+          </template>
+          <div v-else-if="rental.commission === null">
+            <dt>Commission plateforme</dt><dd>Non définie à la réservation</dd>
+          </div>
+          <div><dt>Pénalités</dt><dd>{{ formatMoney(rental.penalty_amount, rental.currency) }}</dd></div>
+        </dl>
+      </section>
     </div>
-  </div>
+
+    <section v-else-if="!errorMessage" class="management-panel management-list-state" role="status">
+      <p>Chargement de la location…</p>
+    </section>
+  </main>
 </template>
 
 <script setup>
@@ -165,6 +132,13 @@ const equipmentStore = useEquipmentStore()
 
 const isEdit = computed(() => !!route.params.id)
 const saving = ref(false)
+const returning = ref(false)
+const paymentMessages = {
+  pending: 'En attente du résultat du paiement test.',
+  paid: 'Paiement simulé réussi. La réservation est confirmée.',
+  failed: 'Paiement simulé refusé. Le créneau est libéré.',
+  expired: 'Le délai de paiement test est dépassé. Le créneau est libéré.'
+}
 const estimating = ref(false)
 const estimation = ref(null)
 const rental = ref(null)
@@ -208,32 +182,35 @@ const estimatePrice = async () => {
 }
 
 const saveRental = async () => {
+  errorMessage.value = ''
   saving.value = true
   try {
     await rentalStore.create(form.value)
     router.push('/rentals')
   } catch (error) {
-    console.error('Erreur lors de la création:', error)
-    alert('Erreur lors de la création de la location')
+    errorMessage.value = error.response?.data?.error || 'Impossible de créer la location.'
   } finally {
     saving.value = false
   }
 }
 
 const returnRental = async () => {
-  if (!confirm(`Retourner la location #${rental.value.id} ?`)) return
+  if (returning.value || !confirm(`Retourner la location #${rental.value.id} ?`)) return
 
+  errorMessage.value = ''
+  returning.value = true
   try {
     await rentalStore.returnRental(rental.value.id)
     rental.value = await rentalStore.fetchOne(route.params.id)
   } catch (error) {
-    console.error('Erreur lors du retour:', error)
-    alert('Erreur lors du retour de la location')
+    errorMessage.value = error.response?.data?.error || 'Impossible d’enregistrer le retour.'
+  } finally {
+    returning.value = false
   }
 }
 
 const formatDate = (date) => {
-  if (!date) return '-'
+  if (!date) return '—'
   return new Date(date).toLocaleDateString('fr-FR')
 }
 
@@ -242,14 +219,22 @@ const formatCommissionRate = new Intl.NumberFormat('fr-FR', {
   maximumFractionDigits: 2
 }).format
 
-const getStatusBadge = (status) => {
-  const badges = {
-    pending: 'bg-warning',
-    active: 'bg-primary',
-    overdue: 'bg-danger',
-    returned: 'bg-success',
-    damaged: 'bg-dark'
-  }
-  return badges[status] || 'bg-secondary'
-}
 </script>
+
+<style scoped>
+.rental-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.5rem); align-items: start; }
+.rental-detail-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .45rem .8rem; }
+.rental-detail-heading h2 { margin: 0; }
+.rental-details { margin: .85rem 0 0; }
+.rental-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: .35rem .65rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.rental-details dt { color: var(--muted); font-size: .85rem; }
+.rental-details dd { margin: 0; font-size: .9rem; font-weight: 750; overflow-wrap: anywhere; }
+.rental-detail-grid button { margin-top: .65rem; }
+.rental-details .rental-total, .rental-estimate { padding: .85rem; border: 0; border-radius: .65rem; background: #f5f5ee; }
+.rental-details .rental-total { align-items: baseline; margin-bottom: .35rem; }
+.rental-total dd, .rental-estimate strong { font-size: clamp(1.05rem, 2vw, 1.5rem); font-weight: 800; letter-spacing: -.025em; }
+.rental-estimate { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; }
+.rental-estimate h3 { margin: 0 0 .2rem; font-size: .9rem; font-weight: 750; }
+.rental-estimate p { margin: 0; color: var(--muted); font-size: .85rem; }
+@media (max-width: 991.98px) { .rental-detail-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>

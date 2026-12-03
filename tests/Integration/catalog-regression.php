@@ -233,6 +233,7 @@ try {
     $winnerRole = $results[0][0] === 201 ? 'first' : 'second';
     $loserRole = $winnerRole === 'first' ? 'second' : 'first';
     check((float) $winner['total_price'] === (float) $quote['total_price'], 'The final price must match the quote.');
+    check($winner['test_payment'] === false, 'A euro booking must not open the test checkout.');
     [$ownerRental] = $send('/api/rentals/' . $winner['id'], 200, cookie: $cookies['owner']);
     [$renterRental] = $send('/api/rentals/' . $winner['id'], 200, cookie: $cookies[$winnerRole]);
     [$adminRental] = $send('/api/rentals/' . $winner['id'], 200, cookie: $cookies['admin']);

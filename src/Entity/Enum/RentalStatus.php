@@ -8,6 +8,7 @@ enum RentalStatus: string
     case OVERDUE = 'overdue';
     case RETURNED = 'returned';
     case DAMAGED = 'damaged';
+    case CANCELLED = 'cancelled';
 
     public function getLabel(): string
     {
@@ -17,6 +18,7 @@ enum RentalStatus: string
             self::OVERDUE => 'En retard',
             self::RETURNED => 'Retournée',
             self::DAMAGED => 'Endommagée',
+            self::CANCELLED => 'Annulée',
         };
     }
 

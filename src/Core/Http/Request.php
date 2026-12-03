@@ -42,6 +42,12 @@ class Request
         return $this->server['REQUEST_METHOD'] ?? 'GET';
     }
 
+    public function isLoopback(): bool
+    {
+        return in_array($this->server['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+            && preg_match('/^(localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/iD', $this->server['HTTP_HOST'] ?? '') === 1;
+    }
+
     public function getUri(): string
     {
         return $this->server['REQUEST_URI'] ?? '/';

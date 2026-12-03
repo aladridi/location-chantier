@@ -1,153 +1,136 @@
 <template>
-  <div>
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h1 class="h3"><i class="bi bi-people me-2"></i>Clients</h1>
-      <router-link to="/clients/create" class="btn btn-primary">
-        <i class="bi bi-plus-circle me-2"></i>Nouveau client
+  <main class="management-page">
+    <header class="management-heading">
+      <h1>Clients</h1>
+      <router-link :to="{ name: 'client.create' }" class="management-action">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nouveau client
       </router-link>
-    </div>
+    </header>
 
-    <div class="card">
-      <div class="card-body">
-        <div class="row mb-3">
-          <div class="col-md-4">
-            <input
-                type="text"
-                class="form-control"
-                placeholder="Rechercher un client..."
-                v-model="search"
-            >
-          </div>
-        </div>
+    <section class="management-panel management-section" aria-label="Liste des clients" :aria-busy="loading">
+      <div class="client-search">
+        <label for="client-search" class="form-label">Rechercher un client</label>
+        <input id="client-search" v-model="search" type="search" class="form-control" placeholder="Nom, e-mail ou entreprise">
+      </div>
 
-        <div v-if="loading" class="text-center py-5">
-          <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">Chargement...</span>
-          </div>
-        </div>
-
-        <div v-else-if="error" class="alert alert-danger">
-          {{ error }}
-        </div>
-
-        <div v-else-if="filteredClients.length === 0" class="text-center py-5 text-muted">
-          <i class="bi bi-inbox fs-1 d-block mb-3"></i>
-          <p>Aucun client trouvé</p>
-        </div>
-
-        <table v-else class="table table-striped table-hover">
-          <thead>
-          <tr>
-            <th>Nom</th>
-            <th>Email</th>
-            <th>Téléphone</th>
-            <th>Entreprise</th>
-            <th>Actions</th>
-          </tr>
+      <p v-if="loading" class="management-list-state" role="status">Chargement des clients…</p>
+      <div v-else-if="loadError" class="alert alert-danger mt-3">
+        <p role="alert">{{ loadError }}</p>
+        <button type="button" class="management-button" @click="loadClients">Réessayer</button>
+      </div>
+      <div v-else-if="!filteredClients.length" class="management-list-state">
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <p>{{ search.trim() ? 'Aucun client ne correspond à la recherche.' : 'Aucun client enregistré.' }}</p>
+      </div>
+      <div v-else class="management-table-wrap">
+        <table class="management-table" role="table" aria-label="Clients">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Nom</th>
+              <th scope="col" role="columnheader">E-mail</th>
+              <th scope="col" role="columnheader">Téléphone</th>
+              <th scope="col" role="columnheader">Entreprise</th>
+              <th scope="col" role="columnheader">Actions</th>
+            </tr>
           </thead>
-          <tbody>
-          <tr v-for="client in filteredClients" :key="client.id">
-            <td>{{ client.full_name || client.first_name + ' ' + client.last_name }}</td>
-            <td>{{ client.email }}</td>
-            <td>{{ client.phone || '-' }}</td>
-            <td>{{ client.company || '-' }}</td>
-            <td>
-              <div class="btn-group btn-group-sm">
-                <router-link :to="'/clients/' + client.id + '/edit'" class="btn btn-outline-primary">
-                  <i class="bi bi-pencil"></i>
-                </router-link>
-                <button class="btn btn-outline-danger" @click="confirmDelete(client)">
-                  <i class="bi bi-trash"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
+          <tbody role="rowgroup">
+            <tr v-for="client in filteredClients" :key="client.id" role="row">
+              <th scope="row" role="rowheader" class="management-row-title">{{ clientName(client) }}</th>
+              <td role="cell" data-label="E-mail" class="management-row-wide">{{ client.email }}</td>
+              <td role="cell" data-label="Téléphone">{{ client.phone || '—' }}</td>
+              <td role="cell" data-label="Entreprise">{{ client.company || '—' }}</td>
+              <td role="cell" class="management-row-footer">
+                <div class="management-table-actions">
+                  <router-link :to="{ name: 'client.edit', params: { id: client.id } }" class="management-button" :aria-label="'Modifier ' + clientName(client)">
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Modifier
+                  </router-link>
+                  <button type="button" class="management-button action-danger" :aria-label="'Supprimer ' + clientName(client)"
+                          title="Supprimer" @click="confirmDelete(client)">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
 
-    <!-- Modal de confirmation -->
-    <div class="modal fade" id="deleteModal" tabindex="-1" ref="deleteModalRef">
-      <div class="modal-dialog">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">Confirmer la suppression</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
-            <p>Êtes-vous sûr de vouloir supprimer le client <strong>{{ itemToDelete?.full_name || itemToDelete?.first_name + ' ' + itemToDelete?.last_name }}</strong> ?</p>
-            <p class="text-danger"><small>Cette action est irréversible.</small></p>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-            <button type="button" class="btn btn-danger" @click="deleteClient" :disabled="deleting">
-              <span v-if="deleting" class="spinner-border spinner-border-sm me-2"></span>
-              Supprimer
-            </button>
-          </div>
-        </div>
+    <dialog ref="deleteDialog" class="management-panel management-dialog" aria-labelledby="client-delete-title"
+            @cancel="preventCloseWhileDeleting" @close="itemToDelete = null">
+      <h2 id="client-delete-title" class="management-section-title">Supprimer ce client ?</h2>
+      <p v-if="itemToDelete">La suppression de <strong>{{ clientName(itemToDelete) }}</strong> est définitive.</p>
+      <p v-if="deleteError" class="alert alert-danger" role="alert">{{ deleteError }}</p>
+      <div class="management-form-actions">
+        <button type="button" class="management-button" autofocus :disabled="deleting" @click="deleteDialog.close()">Annuler</button>
+        <button type="button" class="btn btn-danger" :disabled="deleting" @click="deleteClient">
+          {{ deleting ? 'Suppression…' : 'Supprimer' }}
+        </button>
       </div>
-    </div>
-  </div>
+    </dialog>
+  </main>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
-import Modal from 'bootstrap/js/dist/modal'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useClientStore } from '../stores/client'
 
 const clientStore = useClientStore()
-const clients = computed(() => clientStore.clients)
 const loading = computed(() => clientStore.loading)
-const error = computed(() => clientStore.error)
-
+const loadError = ref('')
 const search = ref('')
+const clientName = client => client.full_name || [client.first_name, client.last_name].filter(Boolean).join(' ')
 const filteredClients = computed(() => {
-  const term = search.value.trim().toLowerCase()
-  if (!term) return clients.value
-  return clients.value.filter(client =>
-    [client.full_name, client.first_name, client.last_name, client.email, client.company]
-      .some(value => value?.toLowerCase().includes(term))
+  const term = search.value.trim().toLocaleLowerCase('fr')
+  if (!term) return clientStore.clients
+  return clientStore.clients.filter(client =>
+    [clientName(client), client.email, client.company].some(value => value?.toLocaleLowerCase('fr').includes(term))
   )
 })
+
 const itemToDelete = ref(null)
 const deleting = ref(false)
-const deleteModalRef = ref(null)
+const deleteError = ref('')
+const deleteDialog = ref(null)
 
-onMounted(async () => {
-  await loadClients()
-})
-
-const loadClients = async () => {
+async function loadClients() {
+  loadError.value = ''
   try {
     await clientStore.fetchAll()
   } catch {
-    // Le store affiche déjà le message de l'API.
+    loadError.value = clientStore.error || 'Impossible de charger les clients.'
   }
 }
 
-const confirmDelete = (client) => {
-  clientStore.error = null
+async function confirmDelete(client) {
   itemToDelete.value = client
-  const modal = Modal.getOrCreateInstance(deleteModalRef.value)
-  modal.show()
+  deleteError.value = ''
+  await nextTick()
+  deleteDialog.value.showModal()
 }
 
-const deleteClient = async () => {
-  if (!itemToDelete.value) return
+function preventCloseWhileDeleting(event) {
+  if (deleting.value) event.preventDefault()
+}
+
+async function deleteClient() {
+  if (!itemToDelete.value || deleting.value) return
 
   deleting.value = true
+  deleteError.value = ''
   try {
     await clientStore.delete(itemToDelete.value.id)
-    const modal = Modal.getInstance(deleteModalRef.value)
-    modal.hide()
-    itemToDelete.value = null
-  } catch (error) {
-    console.error('Erreur lors de la suppression:', error)
+    deleteDialog.value?.close()
+  } catch {
+    deleteError.value = clientStore.error || 'Impossible de supprimer ce client.'
   } finally {
     deleting.value = false
   }
 }
+
+onMounted(loadClients)
 </script>
+
+<style scoped>
+.client-search { max-width: 25rem; margin-bottom: 1.15rem; }
+</style>

@@ -1,117 +1,104 @@
 <template>
-  <div>
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h1 class="h3"><i class="bi bi-clock-history me-2"></i>Locations</h1>
-      <router-link to="/catalog" class="btn btn-primary">
-        <i class="bi bi-plus-circle me-2"></i>Nouvelle location
+  <main class="management-page">
+    <header class="management-heading">
+      <h1>Locations</h1>
+      <router-link :to="{ name: 'catalog' }" class="management-action">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nouvelle location
       </router-link>
-    </div>
+    </header>
 
-    <div class="card">
-      <div class="card-body p-0">
-        <div v-if="loading" class="text-center py-5">
-          <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">Chargement...</span>
-          </div>
-        </div>
-
-        <div v-else-if="error" class="alert alert-danger m-3">
-          {{ error }}
-        </div>
-
-        <div v-else-if="rentals.length === 0" class="text-center py-5 text-muted">
-          <i class="bi bi-inbox fs-1 d-block mb-3"></i>
-          <p>Aucune location trouvée</p>
-        </div>
-
-        <table v-else class="table table-striped table-hover mb-0">
-          <thead>
-          <tr>
-            <th>ID</th>
-            <th>Client</th>
-            <th>Équipement</th>
-            <th>Période</th>
-            <th>Prix</th>
-            <th>Statut</th>
-            <th>Actions</th>
-          </tr>
+    <section class="management-panel management-section" aria-label="Liste des locations" :aria-busy="loading">
+      <p v-if="returnError" class="alert alert-danger" role="alert">{{ returnError }}</p>
+      <p v-if="loading" class="management-list-state" role="status">Chargement des locations…</p>
+      <div v-else-if="loadError" class="alert alert-danger mb-0">
+        <p role="alert">{{ loadError }}</p>
+        <button type="button" class="management-button" @click="loadRentals">Réessayer</button>
+      </div>
+      <div v-else-if="!rentals.length" class="management-list-state">
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <p>Aucune location enregistrée.</p>
+      </div>
+      <div v-else class="management-table-wrap">
+        <table class="management-table" role="table" aria-label="Locations">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Équipement</th>
+              <th scope="col" role="columnheader">Client</th>
+              <th scope="col" role="columnheader">Période</th>
+              <th scope="col" role="columnheader">Prix total</th>
+              <th scope="col" role="columnheader">Statut</th>
+              <th scope="col" role="columnheader">Actions</th>
+            </tr>
           </thead>
-          <tbody>
-          <tr v-for="rental in rentals" :key="rental.id">
-            <td>#{{ rental.id }}</td>
-            <td>{{ rental.client_name }}</td>
-            <td>{{ rental.equipment_name }}</td>
-            <td>
-              <small>
-                {{ formatDate(rental.start_date) }}<br>
-                <span class="text-muted">→</span> {{ formatDate(rental.end_date) }}
-              </small>
-            </td>
-            <td>{{ formatMoney(rental.total_price, rental.currency) }}</td>
-            <td>
-                                <span class="badge" :class="getStatusBadge(rental.status)">
-                                    {{ rental.status_label }}
-                                </span>
-            </td>
-            <td>
-              <div class="btn-group btn-group-sm">
-                <router-link :to="'/rentals/' + rental.id" class="btn btn-outline-primary">
-                  <i class="bi bi-eye"></i>
-                </router-link>
-                <button v-if="rental.can_return"
-                        class="btn btn-outline-success"
-                        @click="returnRental(rental)">
-                  <i class="bi bi-arrow-return-left"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
+          <tbody role="rowgroup">
+            <tr v-for="rental in rentals" :key="rental.id" role="row">
+              <th scope="row" role="rowheader" class="management-row-title">
+                {{ rental.equipment_name }}
+                <span class="management-row-note">Location #{{ rental.id }}</span>
+              </th>
+              <td role="cell" data-label="Client">{{ rental.client_name }}</td>
+              <td role="cell" data-label="Période">
+                <span class="rental-period">{{ formatDate(rental.start_date) }} <span aria-hidden="true">→</span> {{ formatDate(rental.end_date) }}</span>
+              </td>
+              <td role="cell" data-label="Prix total"><strong>{{ formatMoney(rental.total_price, rental.currency) }}</strong></td>
+              <td role="cell" data-label="Statut"><span class="management-status" :class="rental.status">{{ rental.status_label }}</span></td>
+              <td role="cell" class="management-row-footer">
+                <div class="management-table-actions">
+                  <router-link :to="{ name: 'rental.show', params: { id: rental.id } }" class="management-button" :aria-label="'Voir la location ' + rental.id">
+                    Détails
+                  </router-link>
+                  <button v-if="rental.can_return" type="button" class="management-button" :disabled="returningId !== null"
+                          :aria-label="'Retourner la location ' + rental.id" @click="returnRental(rental)">
+                    <i class="bi bi-arrow-return-left" aria-hidden="true"></i> {{ returningId === rental.id ? 'Retour en cours…' : 'Retourner' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </template>
 
 <script setup>
+import { computed, onMounted, ref } from 'vue'
 import { formatMoney } from '../money'
-import { ref, onMounted, computed } from 'vue'
 import { useRentalStore } from '../stores/rental'
 
 const rentalStore = useRentalStore()
 const rentals = computed(() => rentalStore.rentals)
 const loading = computed(() => rentalStore.loading)
-const error = computed(() => rentalStore.error)
+const loadError = ref('')
+const returnError = ref('')
+const returningId = ref(null)
 
-onMounted(async () => {
+async function loadRentals() {
+  loadError.value = ''
   await rentalStore.fetchAll()
-})
-
-const formatDate = (date) => {
-  if (!date) return '-'
-  return new Date(date).toLocaleDateString('fr-FR')
+  loadError.value = rentalStore.error
 }
 
-const getStatusBadge = (status) => {
-  const badges = {
-    pending: 'bg-warning',
-    active: 'bg-primary',
-    overdue: 'bg-danger',
-    returned: 'bg-success',
-    damaged: 'bg-dark'
-  }
-  return badges[status] || 'bg-secondary'
-}
+onMounted(loadRentals)
 
-const returnRental = async (rental) => {
-  if (!confirm(`Retourner la location #${rental.id} ?`)) return
+const formatDate = date => date ? new Date(date).toLocaleDateString('fr-FR') : '—'
 
+async function returnRental(rental) {
+  if (returningId.value !== null || !confirm(`Retourner la location #${rental.id} ?`)) return
+
+  returnError.value = ''
+  returningId.value = rental.id
   try {
     await rentalStore.returnRental(rental.id)
-    await rentalStore.fetchAll()
-  } catch (error) {
-    console.error('Erreur lors du retour:', error)
-    alert('Erreur lors du retour de la location')
+    await loadRentals()
+  } catch (failure) {
+    returnError.value = failure.response?.data?.error || 'Impossible d’enregistrer le retour.'
+  } finally {
+    returningId.value = null
   }
 }
 </script>
+
+<style scoped>
+.rental-period { font-size: .85rem; }
+</style>
