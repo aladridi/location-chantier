@@ -7,6 +7,7 @@ import '../css/management.css'
 import App from './App.vue'
 import Login from './components/Login.vue'
 import Register from './components/Register.vue'
+import Account from './components/Account.vue'
 import Dashboard from './components/Dashboard.vue'
 import CatalogList from './components/CatalogList.vue'
 import CatalogListing from './components/CatalogListing.vue'
@@ -39,10 +40,11 @@ const router = createRouter({
 
         // Routes protégées
         { path: '/catalog/paiement/:id', component: CatalogCheckout, name: 'catalog.checkout', meta: { catalog: true, requiresAuth: true } },
-        { path: '/dashboard', component: Dashboard, name: 'dashboard', meta: { requiresAuth: true, admin: true } },
-        { path: '/equipment', component: EquipmentList, name: 'equipment', meta: { requiresAuth: true } },
+        { path: '/account', component: Account, name: 'account', meta: { requiresAuth: true, title: 'Mon compte' } },
+        { path: '/dashboard', component: Dashboard, name: 'dashboard', meta: { requiresAuth: true, admin: true, title: 'Tableau de bord' } },
+        { path: '/equipment', component: EquipmentList, name: 'equipment', meta: { requiresAuth: true, management: true } },
         { path: '/equipment/create', component: EquipmentForm, name: 'equipment.create', meta: { requiresAuth: true } },
-        { path: '/equipment/:id/edit', component: EquipmentForm, name: 'equipment.edit', meta: { requiresAuth: true } },
+        { path: '/equipment/:id/edit', component: EquipmentForm, name: 'equipment.edit', meta: { requiresAuth: true, management: true } },
         { path: '/owners', component: OwnerList, name: 'owners', meta: { requiresAuth: true, admin: true } },
         { path: '/clients', component: ClientList, name: 'clients', meta: { requiresAuth: true, admin: true } },
         { path: '/clients/create', component: ClientForm, name: 'client.create', meta: { requiresAuth: true, admin: true } },
@@ -64,13 +66,21 @@ router.beforeEach(async (to, from, next) => {
         // Rediriger vers login avec le paramètre redirect
         next({ name: 'login', query: { redirect: to.fullPath } })
     } else if (to.meta.admin && !authStore.isAdmin) {
-        next({ name: 'equipment' })
+        next(authDestination(null, authStore))
+    } else if (to.meta.management && !authStore.managesEquipment) {
+        next({ name: 'account' })
+    } else if (to.name === 'rental.create' && !authStore.managesEquipment) {
+        next({ name: 'catalog' })
     } else if ((to.name === 'login' || to.name === 'register') && authStore.isAuthenticated) {
-        // Si déjà connecté, rediriger vers le dashboard
-        next(authDestination(to.query.redirect, authStore.isAdmin))
+        next(authDestination(to.query.redirect, authStore))
     } else {
         next()
     }
+})
+
+const siteTitle = document.title
+router.afterEach((to, _, failure) => {
+    if (!failure) document.title = to.meta.title ? `${to.meta.title} | Location Chantier` : siteTitle
 })
 
 // Pinia

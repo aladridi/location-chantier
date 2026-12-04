@@ -6,9 +6,16 @@
     <p v-if="saved" class="alert alert-success" role="status">Annonce enregistrée.</p>
     <form v-if="listing" @submit.prevent="save">
       <fieldset :disabled="saving">
-        <label for="pickup-location" class="form-label">Ville ou secteur de retrait</label>
+        <label for="pickup-location" class="form-label">Ville ou secteur de retrait affiché dans le catalogue</label>
         <input id="pickup-location" v-model.trim="listing.pickup_location" class="form-control mb-3"
                maxlength="160" :required="listing.published">
+        <EquipmentPickupPicker v-model:address="listing.pickup_address" :point="listing.pickup_point"
+                               :disabled="saving" @update:point="setPickupPoint" />
+        <div class="form-check mb-3">
+          <input id="publish-pickup-point" v-model="listing.publish_pickup_point" class="form-check-input"
+                 type="checkbox" :disabled="!listing.pickup_point">
+          <label for="publish-pickup-point" class="form-check-label">Afficher le repère exact sur l’annonce publique</label>
+        </div>
         <label for="listing-description" class="form-label">Description publique</label>
         <textarea id="listing-description" v-model.trim="listing.description" class="form-control mb-3"
                   rows="3" maxlength="5000"></textarea>
@@ -49,6 +56,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { catalogApi } from '../api/catalog'
+import EquipmentPickupPicker from './EquipmentPickupPicker.vue'
 
 const props = defineProps({ equipmentId: { type: String, required: true } })
 const listing = ref(null)
@@ -65,6 +73,11 @@ onMounted(async () => {
     error.value = 'Impossible de charger l’annonce.'
   }
 })
+
+function setPickupPoint(point) {
+  listing.value.pickup_point = point
+  if (!point) listing.value.publish_pickup_point = false
+}
 
 async function save() {
   saving.value = true

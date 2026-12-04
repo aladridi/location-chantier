@@ -1,9 +1,9 @@
 <template>
-  <main class="management-page">
-    <header class="management-heading">
-      <h1>{{ isEdit ? 'Modifier l’équipement' : 'Nouvel équipement' }}</h1>
-      <router-link :to="{ name: 'equipment' }" class="management-button">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i> Mes équipements
+  <main class="management-page" :class="{ 'personal-page': firstEquipment }">
+    <header :class="firstEquipment ? 'personal-heading' : 'management-heading'">
+      <h1>{{ isEdit ? 'Modifier l’équipement' : firstEquipment ? 'Proposer du matériel' : 'Nouvel équipement' }}</h1>
+      <router-link :to="{ name: firstEquipment ? 'account' : 'equipment' }" class="management-button">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> {{ firstEquipment ? 'Mon compte' : 'Mes équipements' }}
       </router-link>
     </header>
     <p v-if="errors.general" class="alert alert-danger" role="alert">{{ errors.general }}</p>
@@ -106,7 +106,7 @@
                 <span v-if="saving" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
                 {{ isEdit ? 'Enregistrer les modifications' : 'Créer l’équipement' }}
               </button>
-              <router-link :to="{ name: 'equipment' }" class="management-button">Annuler</router-link>
+              <router-link :to="{ name: firstEquipment ? 'account' : 'equipment' }" class="management-button">Annuler</router-link>
             </div>
           </div>
         </form>
@@ -185,13 +185,16 @@ import EquipmentListingForm from './EquipmentListingForm.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useEquipmentStore } from '../stores/equipment'
 import { useCategoryStore } from '../stores/category'
+import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
 const router = useRouter()
 const equipmentStore = useEquipmentStore()
 const categoryStore = useCategoryStore()
+const authStore = useAuthStore()
 
 const isEdit = computed(() => !!route.params.id)
+const firstEquipment = computed(() => !isEdit.value && !authStore.managesEquipment)
 const saving = ref(false)
 const uploading = ref(false)
 const uploadProgress = ref(0)

@@ -8,7 +8,7 @@
     </div>
   </div>
 
-  <div v-else-if="$route.meta.catalog">
+  <div v-else-if="usesCatalogLayout">
     <header class="catalog-topbar">
       <nav class="container catalog-nav" aria-label="Navigation principale">
         <router-link :to="{ name: 'catalog' }" class="catalog-brand">
@@ -17,8 +17,11 @@
         </router-link>
         <div class="catalog-nav-links">
           <template v-if="authStore.isAuthenticated">
-            <router-link :to="{ name: 'equipment' }">Mes équipements</router-link>
-            <router-link :to="{ name: 'rentals' }">Mes locations</router-link>
+            <router-link v-if="!route.meta.catalog || !authStore.managesEquipment" :to="{ name: 'catalog' }">Catalogue</router-link>
+            <router-link v-if="authStore.managesEquipment" :to="{ name: 'equipment' }">Mes équipements</router-link>
+            <router-link :to="{ name: 'rentals' }">{{ authStore.managesEquipment ? 'Locations' : 'Mes locations' }}</router-link>
+            <router-link :to="{ name: 'account' }">Mon compte</router-link>
+            <button type="button" class="catalog-sign-out" @click="handleLogout">Déconnexion</button>
           </template>
           <template v-else>
             <router-link :to="{ name: 'login', query: { redirect: $route.fullPath } }">Connexion</router-link>
@@ -41,7 +44,8 @@
         <div class="sidebar-heading text-center py-4 fs-4 fw-bold text-uppercase border-bottom">
           <i class="bi bi-tools me-2" aria-hidden="true"></i>{{ usesManagementStyle ? 'Location Chantier' : 'Location' }}
         </div>
-        <nav ref="managementNav" class="list-group list-group-flush my-3" aria-label="Navigation de gestion" @click="closeMobileNavigation">
+        <nav ref="managementNav" class="list-group list-group-flush my-3"
+             :aria-label="authStore.managesEquipment ? 'Navigation de gestion' : 'Navigation du compte'" @click="closeMobileNavigation">
           <router-link
               v-if="authStore.isAdmin"
               to="/dashboard"
@@ -51,12 +55,13 @@
             <i class="bi bi-speedometer2 me-2" aria-hidden="true"></i>Tableau de bord
           </router-link>
           <router-link
+              v-if="authStore.managesEquipment"
               to="/equipment"
               class="list-group-item list-group-item-action bg-transparent text-white"
               :class="{ active: route.name === 'equipment.create' || route.name === 'equipment.edit' }"
               active-class="active"
           >
-            <i class="bi bi-tools me-2"></i>Mes équipements
+            <i class="bi bi-tools me-2" aria-hidden="true"></i>Mes équipements
           </router-link>
           <router-link
               v-if="authStore.isAdmin"
@@ -73,7 +78,7 @@
               :class="{ active: route.name?.startsWith('client.') }"
               active-class="active"
           >
-            <i class="bi bi-people me-2"></i>Clients
+            <i class="bi bi-people me-2" aria-hidden="true"></i>Clients
           </router-link>
           <router-link
               to="/rentals"
@@ -81,18 +86,24 @@
               :class="{ active: route.name?.startsWith('rental.') || route.name?.startsWith('rentals.') }"
               active-class="active"
           >
-            <i class="bi bi-clock-history me-2"></i>Locations
+            <i class="bi bi-clock-history me-2" aria-hidden="true"></i>{{ authStore.managesEquipment ? 'Locations' : 'Mes locations' }}
+          </router-link>
+          <router-link
+              :to="{ name: 'account' }"
+              class="list-group-item list-group-item-action bg-transparent text-white"
+          >
+            <i class="bi bi-person-circle me-2" aria-hidden="true"></i>Mon compte
           </router-link>
           <router-link
               to="/catalog"
               class="list-group-item list-group-item-action bg-transparent text-white"
               active-class="active"
           >
-            <i class="bi bi-search me-2"></i>Catalogue public
+            <i class="bi bi-search me-2" aria-hidden="true"></i>Catalogue public
           </router-link>
           <a href="#" class="list-group-item list-group-item-action bg-transparent text-warning"
              @click.prevent="handleLogout">
-            <i class="bi bi-box-arrow-right me-2"></i>Déconnexion
+            <i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Déconnexion
           </a>
         </nav>
 
@@ -112,7 +123,8 @@
       <div id="page-content-wrapper" class="w-100">
         <header class="navbar navbar-expand-lg navbar-light bg-light border-bottom">
           <div class="container-fluid">
-            <button id="menu-toggle" ref="menuButton" class="btn" type="button" aria-label="Menu de gestion"
+            <button id="menu-toggle" ref="menuButton" class="btn" type="button"
+                    :aria-label="authStore.managesEquipment ? 'Menu de gestion' : 'Menu du compte'"
                     aria-controls="sidebar-wrapper" :aria-expanded="mobileNavigationOpen" @click="toggleMobileNavigation">
               <i class="bi bi-list fs-4" aria-hidden="true"></i>
             </button>
@@ -140,6 +152,9 @@ import { useAuthStore } from './stores/auth'
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const usesCatalogLayout = computed(() => route.meta.catalog || (
+  authStore.isAuthenticated && !authStore.managesEquipment && !route.meta.public
+))
 const usesManagementStyle = computed(() => route.meta.requiresAuth)
 const mobileNavigationOpen = ref(false)
 const menuButton = ref(null)
@@ -188,12 +203,13 @@ const handleLogout = async () => {
   padding-block: .7rem;
 }
 
-.catalog-nav a { color: #20231f; text-decoration: none; }
-.catalog-nav a:focus-visible { outline: 2px solid #6e5305; outline-offset: 3px; }
+.catalog-nav :is(a, button) { color: #20231f; text-decoration: none; }
+.catalog-nav :is(a, button):focus-visible { outline: 2px solid #6e5305; outline-offset: 3px; }
+.catalog-sign-out { padding: .3rem 0; border: 0; background: transparent; font: inherit; }
 .catalog-brand { gap: .6rem; font-size: 1.05rem; font-weight: 850; letter-spacing: -.035em; }
 .catalog-brand-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .55rem; background: #ffd34e; }
 .catalog-nav-links { flex-wrap: wrap; gap: .35rem clamp(.8rem, 2vw, 1.5rem); font-size: .9rem; font-weight: 650; }
-.catalog-nav-links a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.catalog-nav-links :is(a:hover, button:hover, a[aria-current='page']) { text-decoration: underline; text-underline-offset: .2em; }
 .catalog-register { padding: .5rem .85rem; border: 1px solid #dedfd5; border-radius: .55rem; }
 
 @media (max-width: 575.98px) {

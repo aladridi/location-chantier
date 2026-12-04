@@ -1,9 +1,9 @@
 <template>
-  <main class="management-page">
-    <header class="management-heading">
+  <main :class="personal ? 'personal-page' : 'management-page'">
+    <header :class="personal ? 'personal-heading' : 'management-heading'">
       <h1>{{ isEdit ? 'Détails de la location' : 'Nouvelle location' }}</h1>
-      <router-link :to="{ name: 'rentals' }" class="management-button">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i> Locations
+      <router-link :to="{ name: 'rentals' }" :class="personal ? 'btn btn-outline-dark' : 'management-button'">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> {{ personal ? 'Mes locations' : 'Locations' }}
       </router-link>
     </header>
 
@@ -55,28 +55,32 @@
       </form>
     </section>
 
-    <div v-else-if="rental" class="rental-detail-grid">
-      <section class="management-panel management-section" aria-labelledby="rental-summary-title">
+    <div v-else-if="rental" class="rental-detail-grid" :class="{ 'personal-rental-details': personal }">
+      <section :class="personal ? 'personal-card' : 'management-panel management-section'" aria-labelledby="rental-summary-title">
         <div class="rental-detail-heading">
-          <h2 id="rental-summary-title" class="management-section-title">Location #{{ rental.id }}</h2>
-          <span class="management-status" :class="rental.status">{{ rental.status_label }}</span>
+          <h2 id="rental-summary-title" class="management-section-title">{{ personal ? rental.equipment_name : 'Location #' + rental.id }}</h2>
+          <span class="management-status" :class="schedule?.status ?? rental.status">{{ schedule?.label ?? rental.status_label }}</span>
         </div>
         <dl class="rental-details">
-          <div><dt>Client</dt><dd>{{ rental.client_name }}</dd></div>
-          <div><dt>Équipement</dt><dd>{{ rental.equipment_name }}</dd></div>
+          <template v-if="!personal">
+            <div><dt>Client</dt><dd>{{ rental.client_name }}</dd></div>
+            <div><dt>Équipement</dt><dd>{{ rental.equipment_name }}</dd></div>
+          </template>
           <div>
             <dt>Période</dt>
             <dd>Du {{ formatDate(rental.start_date) }} au {{ formatDate(rental.end_date) }}</dd>
           </div>
           <div><dt>Durée</dt><dd>{{ rental.duration_in_days }} {{ rental.duration_in_days === 1 ? 'jour' : 'jours' }}</dd></div>
         </dl>
+        <p v-if="schedule?.timing" class="fw-semibold mt-3 mb-2">{{ schedule.timing }}</p>
         <div v-if="rental.test_payment" class="border-top pt-3 mb-3">
           <h3 class="h6">Paiement iPay simulé</h3>
           <p role="status">{{ paymentMessages[rental.test_payment.status] }}</p>
           <p v-if="rental.test_payment.status === 'pending'" class="small text-muted">
             Créneau réservé jusqu’au {{ new Date(rental.test_payment.expires_at).toLocaleString('fr-FR') }}.
           </p>
-          <router-link v-if="rental.can_simulate_payment" :to="{ name: 'catalog.checkout', params: { id: rental.id } }" class="management-action">
+          <router-link v-if="rental.can_simulate_payment" :to="{ name: 'catalog.checkout', params: { id: rental.id } }"
+                       :class="personal ? 'btn btn-outline-dark' : 'management-action'">
             Continuer vers le paiement test
           </router-link>
         </div>
@@ -85,7 +89,7 @@
         </button>
       </section>
 
-      <section class="management-panel management-section" aria-labelledby="rental-amounts-title">
+      <section :class="personal ? 'personal-card' : 'management-panel management-section'" aria-labelledby="rental-amounts-title">
         <h2 id="rental-amounts-title" class="management-section-title">Montants</h2>
         <dl class="rental-details">
           <div class="rental-total">
@@ -107,7 +111,7 @@
           <div v-else-if="rental.commission === null">
             <dt>Commission plateforme</dt><dd>Non définie à la réservation</dd>
           </div>
-          <div><dt>Pénalités</dt><dd>{{ formatMoney(rental.penalty_amount, rental.currency) }}</dd></div>
+          <div v-if="!personal || rental.penalty_amount > 0"><dt>Pénalités</dt><dd>{{ formatMoney(rental.penalty_amount, rental.currency) }}</dd></div>
         </dl>
       </section>
     </div>
@@ -120,15 +124,19 @@
 
 <script setup>
 import { formatMoney, minorPerUnit } from '../money'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRentalStore } from '../stores/rental'
 import { useEquipmentStore } from '../stores/equipment'
+import { useAuthStore } from '../stores/auth'
+import { formatRentalDate, rentalSchedule, useRentalClock } from '../rentalTiming'
 
 const route = useRoute()
 const router = useRouter()
 const rentalStore = useRentalStore()
 const equipmentStore = useEquipmentStore()
+const authStore = useAuthStore()
+const personal = computed(() => !authStore.managesEquipment)
 
 const isEdit = computed(() => !!route.params.id)
 const saving = ref(false)
@@ -142,6 +150,8 @@ const paymentMessages = {
 const estimating = ref(false)
 const estimation = ref(null)
 const rental = ref(null)
+const now = useRentalClock()
+const schedule = computed(() => personal.value && rental.value ? rentalSchedule(rental.value, now.value) : null)
 const errorMessage = ref('')
 const availableEquipment = ref([])
 
@@ -151,17 +161,23 @@ const form = ref({
   strategy: ''
 })
 
-onMounted(async () => {
+watch(() => route.params.id, async (id, _, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  rental.value = null
+  errorMessage.value = ''
   try {
-    if (isEdit.value) {
-      rental.value = await rentalStore.fetchOne(route.params.id)
+    if (id) {
+      const result = await rentalStore.fetchOne(id)
+      if (current) rental.value = result
     } else {
-      availableEquipment.value = await equipmentStore.fetchRentable()
+      const result = await equipmentStore.fetchRentable()
+      if (current) availableEquipment.value = result
     }
   } catch (error) {
-    errorMessage.value = error.response?.data?.error || 'Impossible de charger la location.'
+    if (current) errorMessage.value = error.response?.data?.error || 'Impossible de charger la location.'
   }
-})
+}, { immediate: true })
 
 const estimatePrice = async () => {
   if (!form.value.equipment_id || !form.value.days) {
@@ -211,7 +227,7 @@ const returnRental = async () => {
 
 const formatDate = (date) => {
   if (!date) return '—'
-  return new Date(date).toLocaleDateString('fr-FR')
+  return personal.value ? formatRentalDate(date) : new Date(date).toLocaleDateString('fr-FR')
 }
 
 const formatCommissionRate = new Intl.NumberFormat('fr-FR', {
@@ -223,6 +239,7 @@ const formatCommissionRate = new Intl.NumberFormat('fr-FR', {
 
 <style scoped>
 .rental-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.5rem); align-items: start; }
+.personal-rental-details { --line: #e2e3da; --muted: #565b50; }
 .rental-detail-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .45rem .8rem; }
 .rental-detail-heading h2 { margin: 0; }
 .rental-details { margin: .85rem 0 0; }

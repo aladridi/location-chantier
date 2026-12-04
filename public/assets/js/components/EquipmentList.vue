@@ -125,12 +125,16 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { formatMoney } from '../money'
 import { useCategoryStore } from '../stores/category'
 import { useEquipmentStore } from '../stores/equipment'
+import { useAuthStore } from '../stores/auth'
 
 const categoryStore = useCategoryStore()
 const equipmentStore = useEquipmentStore()
+const authStore = useAuthStore()
+const router = useRouter()
 const emptyFilters = () => ({ search: '', category: '', available: '' })
 const filters = ref(emptyFilters())
 const appliedFilters = ref(emptyFilters())
@@ -226,6 +230,10 @@ async function deleteEquipment() {
     await equipmentStore.delete(itemToDelete.value.id)
     currentPage.value = Math.min(currentPage.value, totalPages.value)
     deleteDialog.value?.close()
+    if (!authStore.isAdmin && equipmentStore.equipment.length === 0) {
+      await router.replace({ name: 'account' })
+      return
+    }
     await nextTick()
     resultsHeading.value?.focus()
   } catch {

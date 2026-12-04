@@ -1,23 +1,40 @@
 <template>
-  <main class="management-page">
-    <header class="management-heading">
-      <h1>Locations</h1>
-      <router-link :to="{ name: 'catalog' }" class="management-action">
+  <main :class="personal ? 'personal-page' : 'management-page'">
+    <header :class="personal ? 'personal-heading' : 'management-heading'">
+      <h1>{{ personal ? 'Mes locations' : 'Locations' }}</h1>
+      <router-link :to="{ name: 'catalog' }" :class="personal ? 'btn btn-outline-dark' : 'management-action'">
         <i class="bi bi-plus-lg" aria-hidden="true"></i> Nouvelle location
       </router-link>
     </header>
 
-    <section class="management-panel management-section" aria-label="Liste des locations" :aria-busy="loading">
+    <section :class="{ 'management-panel management-section': !personal }" aria-label="Liste des locations" :aria-busy="loading">
       <p v-if="returnError" class="alert alert-danger" role="alert">{{ returnError }}</p>
       <p v-if="loading" class="management-list-state" role="status">Chargement des locations…</p>
       <div v-else-if="loadError" class="alert alert-danger mb-0">
         <p role="alert">{{ loadError }}</p>
-        <button type="button" class="management-button" @click="loadRentals">Réessayer</button>
+        <button type="button" :class="personal ? 'btn btn-outline-dark' : 'management-button'" @click="loadRentals">Réessayer</button>
       </div>
-      <div v-else-if="!rentals.length" class="management-list-state">
-        <i class="bi bi-inbox" aria-hidden="true"></i>
-        <p>Aucune location enregistrée.</p>
+      <div v-else-if="!rentals.length" :class="personal ? 'personal-card' : 'management-list-state'">
+        <i v-if="!personal" class="bi bi-inbox" aria-hidden="true"></i>
+        <p class="mb-0">Aucune location enregistrée.</p>
       </div>
+      <ul v-else-if="personal" class="list-unstyled d-grid gap-3 mb-0">
+        <li v-for="rental in rentals" :key="rental.id" class="personal-card">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <h2 class="h5 mb-0">{{ rental.equipment_name }}</h2>
+            <span class="management-status" :class="scheduleByRental[rental.id].status">{{ scheduleByRental[rental.id].label }}</span>
+          </div>
+          <dl class="mt-3 mb-0">
+            <dt>Période</dt>
+            <dd>Du {{ formatRentalDate(rental.start_date) }} au {{ formatRentalDate(rental.end_date) }}</dd>
+            <dt>Prix total</dt>
+            <dd>{{ formatMoney(rental.total_price, rental.currency) }}</dd>
+          </dl>
+          <p v-if="scheduleByRental[rental.id].timing" class="fw-semibold mb-2">{{ scheduleByRental[rental.id].timing }}</p>
+          <router-link :to="{ name: 'rental.show', params: { id: rental.id } }" class="link-dark"
+                       :aria-label="'Voir la location ' + rental.id">Voir les détails</router-link>
+        </li>
+      </ul>
       <div v-else class="management-table-wrap">
         <table class="management-table" role="table" aria-label="Locations">
           <thead role="rowgroup">
@@ -64,10 +81,18 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { formatMoney } from '../money'
+import { formatRentalDate, rentalSchedule, useRentalClock } from '../rentalTiming'
+import { useAuthStore } from '../stores/auth'
 import { useRentalStore } from '../stores/rental'
 
 const rentalStore = useRentalStore()
+const authStore = useAuthStore()
+const personal = computed(() => !authStore.managesEquipment)
 const rentals = computed(() => rentalStore.rentals)
+const now = useRentalClock()
+const scheduleByRental = computed(() => personal.value
+  ? Object.fromEntries(rentals.value.map(rental => [rental.id, rentalSchedule(rental, now.value)]))
+  : {})
 const loading = computed(() => rentalStore.loading)
 const loadError = ref('')
 const returnError = ref('')

@@ -13,6 +13,9 @@ export const useAuthStore = defineStore('auth', {
         isAdmin: (state) => {
             return state.user?.roles?.includes('ROLE_ADMIN') || false
         },
+        managesEquipment() {
+            return this.isAdmin || this.user?.has_equipment === true
+        },
         username: (state) => {
             return state.user?.username || ''
         },

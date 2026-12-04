@@ -3,15 +3,23 @@
     <header class="management-heading">
       <h1>Clients</h1>
       <router-link :to="{ name: 'client.create' }" class="management-action">
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nouveau client
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nouvelle fiche client
       </router-link>
     </header>
 
-    <section class="management-panel management-section" aria-label="Liste des clients" :aria-busy="loading">
-      <div class="client-search">
-        <label for="client-search" class="form-label">Rechercher un client</label>
-        <input id="client-search" v-model="search" type="search" class="form-control" placeholder="Nom, e-mail ou entreprise">
+    <form class="management-panel management-section" role="search" aria-label="Recherche des clients" @submit.prevent="applySearch">
+      <label for="client-search" class="form-label">Rechercher parmi les comptes et les fiches clients</label>
+      <div class="client-search d-flex flex-wrap gap-2">
+        <input id="client-search" v-model.trim="search" type="search" class="form-control"
+               placeholder="Nom, e-mail ou entreprise" maxlength="191">
+        <button type="submit" class="management-button">Rechercher</button>
       </div>
+    </form>
+
+    <RegisteredClientList :search="appliedSearch" />
+
+    <section class="management-panel management-section" aria-labelledby="client-records-title" :aria-busy="loading">
+      <h2 id="client-records-title" class="management-section-title">Fiches clients</h2>
 
       <p v-if="loading" class="management-list-state" role="status">Chargement des clients…</p>
       <div v-else-if="loadError" class="alert alert-danger mt-3">
@@ -20,7 +28,7 @@
       </div>
       <div v-else-if="!filteredClients.length" class="management-list-state">
         <i class="bi bi-inbox" aria-hidden="true"></i>
-        <p>{{ search.trim() ? 'Aucun client ne correspond à la recherche.' : 'Aucun client enregistré.' }}</p>
+        <p>{{ appliedSearch ? 'Aucune fiche client ne correspond à la recherche.' : 'Aucun client enregistré.' }}</p>
       </div>
       <div v-else class="management-table-wrap">
         <table class="management-table" role="table" aria-label="Clients">
@@ -73,15 +81,17 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import RegisteredClientList from './RegisteredClientList.vue'
 import { useClientStore } from '../stores/client'
 
 const clientStore = useClientStore()
 const loading = computed(() => clientStore.loading)
 const loadError = ref('')
 const search = ref('')
+const appliedSearch = ref('')
 const clientName = client => client.full_name || [client.first_name, client.last_name].filter(Boolean).join(' ')
 const filteredClients = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase('fr')
+  const term = appliedSearch.value.toLocaleLowerCase('fr')
   if (!term) return clientStore.clients
   return clientStore.clients.filter(client =>
     [clientName(client), client.email, client.company].some(value => value?.toLocaleLowerCase('fr').includes(term))
@@ -92,6 +102,10 @@ const itemToDelete = ref(null)
 const deleting = ref(false)
 const deleteError = ref('')
 const deleteDialog = ref(null)
+
+function applySearch() {
+  appliedSearch.value = search.value
+}
 
 async function loadClients() {
   loadError.value = ''
@@ -132,5 +146,6 @@ onMounted(loadClients)
 </script>
 
 <style scoped>
-.client-search { max-width: 25rem; margin-bottom: 1.15rem; }
+.client-search { max-width: 33rem; }
+.client-search .form-control { flex: 1 1 14rem; width: auto; }
 </style>

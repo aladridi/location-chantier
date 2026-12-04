@@ -49,7 +49,7 @@ const handleLogin = async () => {
 
   try {
     await authStore.login(form.value.identifier, form.value.password)
-    router.push(authDestination(route.query.redirect, authStore.isAdmin))
+    router.push(authDestination(route.query.redirect, authStore))
   } catch (err) {
     error.value = err
   } finally {

@@ -16,6 +16,11 @@ class EquipmentRepository extends AbstractRepository implements EquipmentReposit
         $this->categoryRepository = new CategoryRepository($this->db);
     }
 
+    public function hasEquipmentForOwner(int $ownerId): bool
+    {
+        return $this->db->query("SELECT 1 FROM {$this->tableName} WHERE owner_id = ? LIMIT 1", [$ownerId]) !== [];
+    }
+
     /**
      * Trouve les équipements disponibles
      */

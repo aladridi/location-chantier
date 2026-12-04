@@ -302,6 +302,8 @@ class RentalController
     private function serializeRental(Rental $rental, User $user): array
     {
         $data = $rental->toArray();
+        $data['start_at'] = $rental->getStartDate()->format(DATE_ATOM);
+        $data['end_at'] = $rental->getEndDate()->format(DATE_ATOM);
         $data['can_manage'] = $this->canManage($rental, $user);
         $data['can_return'] = $data['can_manage'] && $rental->canBeReturned();
         if ($data['can_manage']) {
