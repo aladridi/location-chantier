@@ -4,14 +4,45 @@ namespace App\Controller;
 use App\Core\Http\Request;
 use App\Core\Http\Response;
 use App\Repository\ClientRepository;
+use App\Repository\UserRepository;
 use App\Entity\Client;
 use App\Core\Repository\Criteria\Criteria;
 
 class ClientController
 {
+    private const ACCOUNT_PAGE_SIZE = 25;
+
     public function __construct(
-        private ClientRepository $repository
+        private ClientRepository $repository,
+        private UserRepository $users
     ) {}
+
+    public function registeredAccounts(Request $request): Response
+    {
+        $search = $request->get('search', '');
+        $offset = filter_var($request->get('offset', 0), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if (!is_string($search) || mb_strlen($search) > 191 || $offset === false) {
+            return (new Response())->json(['error' => 'Recherche ou page invalide.'], 400);
+        }
+
+        $limit = self::ACCOUNT_PAGE_SIZE;
+        $accounts = $this->users->findRegisteredClients(trim($search), $limit + 1, $offset);
+        return (new Response())->json([
+            'success' => true,
+            'data' => array_map(static fn (array $account): array => [
+                'id' => (int) $account['id'],
+                'username' => $account['username'],
+                'email' => $account['email'],
+                'active' => (bool) $account['active'],
+                'created_at' => $account['created_at'],
+            ], array_slice($accounts, 0, $limit)),
+            'pagination' => [
+                'offset' => $offset,
+                'limit' => $limit,
+                'has_more' => count($accounts) > $limit,
+            ],
+        ]);
+    }
 
     /**
      * Liste des clients avec filtres et pagination

@@ -3,6 +3,8 @@ namespace App\Controller;
 
 use App\Core\Http\Request;
 use App\Core\Http\Response;
+use App\Entity\User;
+use App\Repository\EquipmentRepository;
 use App\Service\Auth\AuthService;
 use App\Service\Auth\PasswordHasher;
 use App\Repository\UserRepository;
@@ -12,7 +14,8 @@ class AuthApiController
     public function __construct(
         private AuthService $authService,
         private PasswordHasher $passwordHasher,
-        private UserRepository $userRepository
+        private UserRepository $userRepository,
+        private EquipmentRepository $equipmentRepository
     ) {}
 
     public function login(Request $request): Response
@@ -41,7 +44,7 @@ class AuthApiController
             return (new Response())->json([
                 'success' => true,
                 'data' => [
-                    'user' => $user->toArray(),
+                    'user' => $this->accountData($user),
                 ]
             ]);
         } catch (\Exception $e) {
@@ -109,7 +112,7 @@ class AuthApiController
             return (new Response())->json([
                 'success' => true,
                 'data' => [
-                    'user' => $user->toArray(),
+                    'user' => $this->accountData($user),
                 ]
             ], 201);
         } catch (\Exception $e) {
@@ -131,7 +134,7 @@ class AuthApiController
 
         return (new Response())->json([
             'success' => true,
-            'data' => $user->toArray()
+            'data' => $this->accountData($user)
         ]);
     }
 
@@ -143,6 +146,13 @@ class AuthApiController
             'success' => true,
             'message' => 'Déconnecté avec succès'
         ]);
+    }
+
+    private function accountData(User $user): array
+    {
+        return $user->toArray() + [
+            'has_equipment' => $this->equipmentRepository->hasEquipmentForOwner($user->getId()),
+        ];
     }
 
 }

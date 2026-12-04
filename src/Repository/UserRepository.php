@@ -88,6 +88,21 @@ class UserRepository extends AbstractRepository
         );
     }
 
+    public function findRegisteredClients(string $search, int $limit, int $offset): array
+    {
+        $sql = "SELECT id, username, email, active, created_at
+                FROM users
+                WHERE NOT JSON_CONTAINS(roles, JSON_QUOTE('ROLE_ADMIN'))";
+        $params = [];
+        if ($search !== '') {
+            $term = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $sql .= " AND (username LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!')";
+            $params = [$term, $term];
+        }
+
+        return $this->db->query($sql . " ORDER BY created_at DESC, id DESC LIMIT $limit OFFSET $offset", $params);
+    }
+
     public function ownsEquipment(int $userId): bool
     {
         return (bool) $this->db->query('SELECT id FROM equipment WHERE owner_id = ? LIMIT 1', [$userId]);

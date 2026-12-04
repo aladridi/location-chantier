@@ -96,6 +96,23 @@ try {
         [$info, $cookies[$role]] = $send('/api/auth/login', 200, 'POST', ['identifier' => $username, 'password' => $password]);
         check($info['user']['id'] === $user->getId() && $cookies[$role] !== '', 'Test server must use the test schema.');
     }
+    $signupName = 'inscrit-' . substr($name, -16);
+    [$signup] = $send('/api/auth/register', 201, 'POST', [
+        'username' => $signupName,
+        'email' => "$signupName@example.test",
+        'password' => $password,
+        'password_confirm' => $password,
+    ]);
+    $testUsers['signup'] = $signup['user']['id'];
+    $send('/api/clients/accounts', 401);
+    $send('/api/clients/accounts', 403, cookie: $cookies['first']);
+    $send('/api/clients/accounts?offset=-1', 400, cookie: $cookies['admin']);
+    [$registeredClients] = $send('/api/clients/accounts?search=' . rawurlencode($signupName), 200, cookie: $cookies['admin']);
+    check(count($registeredClients) === 1 && $registeredClients[0]['id'] === $testUsers['signup']
+        && $registeredClients[0]['email'] === "$signupName@example.test", 'A new registration must be visible to administrators.');
+    check(array_keys($registeredClients[0]) === ['id', 'username', 'email', 'active', 'created_at'], 'The account list must expose only directory fields.');
+    [$adminClients] = $send('/api/clients/accounts?search=' . rawurlencode('admin-' . substr($name, -16)), 200, cookie: $cookies['admin']);
+    check($adminClients === [], 'Administrators must be excluded from the list of registered clients.');
     [$statsBefore] = $send('/api/rentals/stats', 200, cookie: $cookies['admin']);
     $send('/api/rentals/monthly-bookings', 401);
     $send('/api/rentals/monthly-bookings', 403, cookie: $cookies['first']);
@@ -139,7 +156,9 @@ try {
     $publicPath = "/api/catalog/$equipmentId";
     $send($publicPath, 404);
     $send($listingPath, 404, cookie: $cookies['first']);
-    $send($listingPath, 200, cookie: $cookies['owner']);
+    [$draftListing] = $send($listingPath, 200, cookie: $cookies['owner']);
+    check($draftListing['pickup_address'] === '' && $draftListing['pickup_point'] === null
+        && $draftListing['publish_pickup_point'] === false, 'Drafts start without a pickup address or public pin.');
 
     [$rentable] = $send('/api/equipment?scope=rentable', 200, cookie: $cookies['first']);
     check(!in_array($equipmentId, array_column($rentable, 'id'), true), 'The authenticated equipment list must hide drafts.');
@@ -154,7 +173,12 @@ try {
     $period = static fn (int $start, int $end): array => ['start_date' => $day($start), 'end_date' => $day($end)];
     $listing = ['pickup_location' => $name, 'description' => 'Description publique', 'published' => true, 'unavailable_periods' => [$period(5, 7)]];
     $send($listingPath, 404, 'PUT', $listing, $cookies['first']);
+    $send($listingPath, 400, 'PUT', $listing + ['pickup_point' => ['latitude' => 91, 'longitude' => 0]], $cookies['owner']);
+    $pickup = ['pickup_address' => '14 Avenue de Paris, Tunis', 'pickup_point' => ['latitude' => 36.8012345, 'longitude' => 10.1823456]];
+    $send($listingPath, 200, 'PUT', $listing + $pickup, $cookies['owner']);
     $send($listingPath, 200, 'PUT', $listing, $cookies['owner']);
+    [$storedListing] = $send($listingPath, 200, cookie: $cookies['owner']);
+    check(array_intersect_key($storedListing, $pickup) === $pickup, 'The saved pickup must survive a legacy listing update.');
     [$rentable] = $send('/api/equipment?scope=rentable', 200, cookie: $cookies['first']);
     check(in_array($equipmentId, array_column($rentable, 'id'), true), 'The authenticated equipment list must include published equipment.');
 
@@ -162,6 +186,16 @@ try {
     [$public] = $send($publicPath, 200);
     $allowed = ['id', 'name', 'daily_rate', 'category', 'category_label', 'pickup_location', 'description', 'photos', 'currency'];
     check(array_diff(array_keys($public), $allowed) === [] && count($public['photos']) === 1, 'Unexpected public fields or missing photo.');
+    $send($listingPath, 400, 'PUT', $listing + ['publish_pickup_point' => true], $cookies['owner']);
+    $send($listingPath, 200, 'PUT', $listing + $pickup + ['publish_pickup_point' => true], $cookies['owner']);
+    [$publicWithPin] = $send($publicPath, 200);
+    check($publicWithPin['pickup_point'] === $pickup['pickup_point'] && !array_key_exists('pickup_address', $publicWithPin),
+        'The public detail may include the opted-in pin while keeping the private address out of the response.');
+    [$clearedListing] = $send($listingPath, 200, 'PUT', $listing + ['pickup_point' => null], $cookies['owner']);
+    check($clearedListing['pickup_point'] === null && $clearedListing['publish_pickup_point'] === false
+        && $clearedListing['pickup_address'] === $pickup['pickup_address'], 'Removing the pin must stop sharing and preserve the address.');
+    [$publicWithoutPin] = $send($publicPath, 200);
+    check(!array_key_exists('pickup_point', $publicWithoutPin), 'The public detail must drop the removed pin.');
     [, , $photo] = $send($public['photos'][0], 200);
     check(str_starts_with($photo, "\x89PNG"), 'The public photo response must contain the uploaded image.');
 

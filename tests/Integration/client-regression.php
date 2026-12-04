@@ -20,6 +20,7 @@ use App\Controller\ClientController;
 use App\Entity\Client;
 use App\Repository\ClientRepository;
 use App\Repository\ClientRepositoryInterface;
+use App\Repository\UserRepository;
 
 $checks = 0;
 function check(bool $condition, string $message): void {
@@ -51,7 +52,7 @@ $db->execute('CREATE TABLE rentals (
     total_price REAL, created_at TEXT
 )');
 $repository = new ClientRepository($db);
-$controller = new ClientController($repository);
+$controller = new ClientController($repository, new UserRepository($db));
 check($repository instanceof ClientRepositoryInterface, 'Interface du repository');
 check($repository->getStatistics()['companies'] == 0, 'Statistiques vides');
 

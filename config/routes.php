@@ -39,6 +39,7 @@ return function (Router $router) {
     $router->addRoute('/api/owners/{id}/commission', OwnerController::class, 'updateCommission', 'PUT', 'admin');
 
     $router->addRoute('/api/clients', ClientController::class, 'list', 'GET', 'admin');
+    $router->addRoute('/api/clients/accounts', ClientController::class, 'registeredAccounts', 'GET', 'admin');
     $router->addRoute('/api/clients/search', ClientController::class, 'search', 'GET', 'admin');
     $router->addRoute('/api/clients/stats', ClientController::class, 'stats', 'GET', 'admin');
     $router->addRoute('/api/clients', ClientController::class, 'create', 'POST', 'admin');

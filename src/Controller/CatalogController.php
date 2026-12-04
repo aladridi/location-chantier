@@ -134,6 +134,19 @@ class CatalogController
         try {
             $data = $request->toArray();
             $location = $this->text($data['pickup_location'] ?? '', 160);
+            $pickupAddress = array_key_exists('pickup_address', $data) ? $this->text($data['pickup_address'], 255) : null;
+            $pickupPoint = $this->pickupPoint($data['pickup_point'] ?? null);
+            $updatePickupPoint = array_key_exists('pickup_point', $data);
+            $publishPickupPoint = $data['publish_pickup_point'] ?? null;
+            if (array_key_exists('publish_pickup_point', $data) && !is_bool($publishPickupPoint)) {
+                throw new \InvalidArgumentException('Le réglage de visibilité du repère est invalide.');
+            }
+            if ($publishPickupPoint === true && $pickupPoint === null) {
+                throw new \InvalidArgumentException('Placez un repère sur la carte avant de le publier.');
+            }
+            if ($updatePickupPoint && $pickupPoint === null) {
+                $publishPickupPoint = false;
+            }
             $description = $this->text($data['description'] ?? '', 5000);
             $published = $data['published'] ?? null;
             $unavailable = $data['unavailable_periods'] ?? [];
@@ -164,7 +177,10 @@ class CatalogController
                     return $this->error('Une période indisponible chevauche une location existante.', 409);
                 }
             }
-            $this->catalog->saveListing($id, $location, $description, $published, $periods);
+            $this->catalog->saveListing(
+                $id, $location, $description, $published, $periods,
+                $pickupAddress, $pickupPoint, $updatePickupPoint, $publishPickupPoint
+            );
             $listing = $this->catalog->getListing($id);
             $this->db->commit();
         } catch (\Throwable $error) {
@@ -234,6 +250,22 @@ class CatalogController
         if ($period && $period->start < new \DateTimeImmutable('today')) {
             throw new \InvalidArgumentException('La date de retrait ne peut pas être passée.');
         }
+    }
+
+    private function pickupPoint(mixed $value): ?array
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $latitude = $value['latitude'] ?? null;
+        $longitude = $value['longitude'] ?? null;
+        if ((!is_int($latitude) && !is_float($latitude)) || !is_finite($latitude) || abs($latitude) > 90
+            || (!is_int($longitude) && !is_float($longitude)) || !is_finite($longitude) || abs($longitude) > 180) {
+            throw new \InvalidArgumentException('Le point de retrait doit contenir des coordonnées valides.');
+        }
+
+        return ['latitude' => $latitude, 'longitude' => $longitude];
     }
 
     private function text(mixed $value, int $maxLength): string

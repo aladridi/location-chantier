@@ -1,3 +1,23 @@
+.personal-page {
+  color: #20231f;
+  width: min(100% - 2rem, 55rem);
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 4vw, 3rem);
+}
+
+.personal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.personal-heading h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.4rem); font-weight: 750; }
+.personal-card { padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #e2e3da; border-radius: .75rem; background: #fff; overflow-wrap: anywhere; }
+.personal-page :is(a, button):focus-visible { outline: 2px solid #735709; outline-offset: 3px; }
+
 .management-page, .auth-page {
   --ink: #20231f;
   --muted: #565b50;

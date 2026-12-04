@@ -78,7 +78,7 @@ const handleRegister = async () => {
         form.value.password,
         form.value.password_confirm
     )
-    router.push(authDestination(route.query.redirect, authStore.isAdmin))
+    router.push(authDestination(route.query.redirect, authStore))
   } catch (err) {
     error.value = err
   } finally {
