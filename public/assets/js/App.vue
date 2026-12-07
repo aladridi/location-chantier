@@ -8,8 +8,8 @@
     </div>
   </div>
 
-  <div v-else-if="usesCatalogLayout">
-    <header class="catalog-topbar">
+  <div v-else-if="usesCatalogLayout" :class="{ 'catalog-list-layout': route.name === 'catalog' }">
+    <header id="catalog-top" class="catalog-topbar">
       <nav class="container catalog-nav" aria-label="Navigation principale">
         <router-link :to="{ name: 'catalog' }" class="catalog-brand">
           <span class="catalog-brand-icon" aria-hidden="true"><i class="bi bi-tools"></i></span>
@@ -79,6 +79,14 @@
               active-class="active"
           >
             <i class="bi bi-people me-2" aria-hidden="true"></i>Clients
+          </router-link>
+          <router-link
+              v-if="authStore.isAdmin"
+              :to="{ name: 'home-support.settings' }"
+              class="list-group-item list-group-item-action bg-transparent text-white"
+              active-class="active"
+          >
+            <i class="bi bi-life-preserver me-2" aria-hidden="true"></i>Aide sur l’accueil
           </router-link>
           <router-link
               to="/rentals"
@@ -192,6 +200,7 @@ const handleLogout = async () => {
 </script>
 
 <style scoped>
+.catalog-list-layout { display: flex; flex-direction: column; min-height: 100dvh; }
 .catalog-topbar { border-bottom: 1px solid #dedfd5; background: #fff; }
 .catalog-nav, .catalog-nav-links, .catalog-brand { display: flex; align-items: center; }
 .catalog-nav {

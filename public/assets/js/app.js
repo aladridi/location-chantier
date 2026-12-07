@@ -29,6 +29,7 @@ const router = createRouter({
     history: createWebHistory(),
     scrollBehavior(to, from, savedPosition) {
         if (savedPosition) return savedPosition
+        if (to.name === 'catalog' && to.hash) return { el: to.hash }
         if ((to.meta.requiresAuth || to.meta.public) && to.path !== from.path) return { top: 0 }
     },
     routes: [
@@ -42,6 +43,8 @@ const router = createRouter({
         { path: '/catalog/paiement/:id', component: CatalogCheckout, name: 'catalog.checkout', meta: { catalog: true, requiresAuth: true } },
         { path: '/account', component: Account, name: 'account', meta: { requiresAuth: true, title: 'Mon compte' } },
         { path: '/dashboard', component: Dashboard, name: 'dashboard', meta: { requiresAuth: true, admin: true, title: 'Tableau de bord' } },
+        { path: '/settings/home-support', component: () => import('./components/HomeSupportSettings.vue'), name: 'home-support.settings',
+            meta: { requiresAuth: true, admin: true, title: 'Aide sur l’accueil' } },
         { path: '/equipment', component: EquipmentList, name: 'equipment', meta: { requiresAuth: true, management: true } },
         { path: '/equipment/create', component: EquipmentForm, name: 'equipment.create', meta: { requiresAuth: true } },
         { path: '/equipment/:id/edit', component: EquipmentForm, name: 'equipment.edit', meta: { requiresAuth: true, management: true } },

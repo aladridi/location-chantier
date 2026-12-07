@@ -65,9 +65,23 @@
         </div>
       </section>
 
+      <section v-if="isCatalogHome && categories.length" class="catalog-categories" aria-labelledby="catalog-categories-title">
+        <h2 id="catalog-categories-title" class="catalog-section-title">Louer par catégorie</h2>
+        <ul class="category-grid">
+          <li v-for="category in categories.slice(0, 6)" :key="category.slug">
+            <router-link :to="{ path: route.path, query: { category: category.slug }, hash: '#catalog-results-title' }"
+                         aria-current-value="false" class="category-card">
+              <span class="category-icon" aria-hidden="true"><i class="bi" :class="categoryIcons.get(category.slug) ?? 'bi-tools'"></i></span>
+              <span class="category-name">{{ category.name }}</span>
+              <i class="bi bi-arrow-up-right category-arrow" aria-hidden="true"></i>
+            </router-link>
+          </li>
+        </ul>
+      </section>
+
       <section class="catalog-results" aria-labelledby="catalog-results-title">
         <div class="results-header">
-          <h2 id="catalog-results-title">{{ hasFilters ? 'Résultats de recherche' : 'Explorer le matériel' }}</h2>
+          <h2 id="catalog-results-title" class="catalog-section-title">{{ hasFilters ? 'Résultats de recherche' : 'Explorer le matériel' }}</h2>
           <div class="results-meta">
             <p v-if="!loading && !error && items.length" class="results-count" role="status">
               {{ items.length }} {{ items.length === 1 ? 'annonce affichée' : 'annonces affichées' }}
@@ -120,8 +134,31 @@
           </router-link>
         </nav>
       </section>
+
+      <section v-if="isCatalogHome" class="rental-guide" aria-labelledby="rental-guide-title">
+        <h2 id="rental-guide-title" class="catalog-section-title">Comment louer du matériel ?</h2>
+        <ol class="rental-steps" role="list">
+          <li>
+            <span class="step-icon" aria-hidden="true"><i class="bi bi-search"></i></span>
+            <h3>Trouvez votre matériel</h3>
+            <p>Indiquez le lieu de retrait et vos dates pour voir les annonces qui correspondent à votre chantier.</p>
+          </li>
+          <li>
+            <span class="step-icon" aria-hidden="true"><i class="bi bi-calendar-check"></i></span>
+            <h3>Vérifiez le prix et la disponibilité</h3>
+            <p>Ouvrez une annonce et connectez-vous pour vérifier la disponibilité et calculer le prix de votre location.</p>
+          </li>
+          <li>
+            <span class="step-icon" aria-hidden="true"><i class="bi bi-geo-alt"></i></span>
+            <h3>Réservez et retirez le matériel</h3>
+            <p>Confirmez la réservation, puis retrouvez-la dans votre espace client. Le lieu de retrait figure sur l’annonce.</p>
+          </li>
+        </ol>
+      </section>
+      <CatalogSupport v-if="isCatalogHome" />
     </div>
   </main>
+  <CatalogFooter :categories="categories" />
 </template>
 
 <script setup>
@@ -130,6 +167,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { catalogApi } from '../api/catalog'
 import { findPlaces } from '../api/geocoding'
 import { formatMoney } from '../money'
+import CatalogFooter from './CatalogFooter.vue'
+import CatalogSupport from './CatalogSupport.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -146,6 +185,15 @@ const hasMore = ref(false)
 const pageSize = ref(24)
 const offset = computed(() => Math.max(0, Number(route.query.offset) || 0))
 const hasFilters = computed(() => filterKeys.some(key => typeof route.query[key] === 'string' && route.query[key]))
+const isCatalogHome = computed(() => !hasFilters.value && offset.value === 0)
+const categoryIcons = new Map([
+  ['bulldozer', 'bi-truck-front'],
+  ['terrassement', 'bi-signpost-split'],
+  ['crane', 'bi-building-up'],
+  ['levage', 'bi-arrows-vertical'],
+  ['excavator', 'bi-cone-striped'],
+  ['outillage', 'bi-wrench-adjustable']
+])
 const suggestLocations = ref(false)
 const locationTerm = computed(() => filters.value.location.trim())
 const locationSuggestions = ref([])
@@ -219,7 +267,7 @@ function search() {
   router.push({ name: 'catalog', query })
 }
 
-watch(() => route.query, async (_, previous, onCleanup) => {
+watch([...filterKeys.map(key => () => route.query[key]), offset], async (_, previous, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
   suggestLocations.value = false
@@ -248,7 +296,7 @@ watch(() => route.query, async (_, previous, onCleanup) => {
   --catalog-muted: #595c52;
   --catalog-line: #dedfd5;
   --catalog-accent: #ffd34e;
-  min-height: calc(100vh - 69px);
+  flex: 1;
   padding: clamp(1rem, 3vw, 2rem) 0 4rem;
   background: #f7f7f2;
   color: var(--catalog-ink);
@@ -353,7 +401,52 @@ watch(() => route.query, async (_, previous, onCleanup) => {
 
 .search-button:is(:hover, :focus-visible, :active) { background: #f2bf2b; color: #211b0d; }
 .catalog-page :is(a, button):focus-visible { outline: 2px solid #6e5305; outline-offset: 3px; }
-.catalog-results { margin-top: clamp(2rem, 5vw, 3.75rem); }
+.catalog-categories, .catalog-results, .rental-guide { margin-top: clamp(2rem, 5vw, 3.75rem); }
+
+.catalog-section-title {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.2vw, 2.25rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+
+.category-grid, .rental-steps {
+  display: grid;
+  gap: clamp(.65rem, 1.5vw, 1.15rem);
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.category-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.category-card {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem .4rem;
+  padding: clamp(.65rem, 1.4vw, 1.15rem);
+  border: 1px solid var(--catalog-line);
+  border-radius: .85rem;
+  background: #fff;
+  color: var(--catalog-ink);
+  text-decoration: none;
+}
+.category-card:is(:hover, :focus-visible) { border-color: #b18b25; background: #fffbeb; color: var(--catalog-ink); }
+.category-icon, .step-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: .65rem;
+  background: #fff0b8;
+  color: #604708;
+  font-size: 1.2rem;
+}
+.category-icon { grid-column: 1 / -1; }
+.category-name { font-size: .94rem; font-weight: 750; overflow-wrap: anywhere; }
+.category-arrow { color: #725716; font-size: .85rem; }
+
 .results-header {
   display: flex;
   align-items: baseline;
@@ -361,13 +454,6 @@ watch(() => route.query, async (_, previous, onCleanup) => {
   flex-wrap: wrap;
   gap: .5rem 1rem;
   margin-bottom: 1.25rem;
-}
-
-.results-header h2 {
-  margin: 0;
-  font-size: clamp(1.6rem, 3.2vw, 2.25rem);
-  font-weight: 800;
-  letter-spacing: -.045em;
 }
 
 .results-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; }
@@ -465,10 +551,31 @@ watch(() => route.query, async (_, previous, onCleanup) => {
 .state-title { margin: .55rem 0 .25rem; color: var(--catalog-ink); font-size: 1.1rem; font-weight: 750; }
 .catalog-pagination { display: flex; justify-content: center; gap: .75rem; margin-top: 1.75rem; }
 
+.rental-guide {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #e8dfc7;
+  border-radius: 1rem;
+  background: #faf4e3;
+}
+.rental-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rental-steps li {
+  padding: clamp(.85rem, 2vw, 1.25rem);
+  border: 1px solid #e8dfc7;
+  border-radius: .75rem;
+  background: #fff;
+}
+.rental-steps h3 { margin: .75rem 0 .4rem; font-size: 1.05rem; font-weight: 800; }
+.rental-steps p { margin: 0; color: var(--catalog-muted); font-size: .93rem; }
+
 @media (max-width: 991.98px) {
   .catalog-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search-button { grid-column: 1 / -1; }
+  .category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .listing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 767.98px) {
+  .rental-steps { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 575.98px) {
@@ -485,6 +592,7 @@ watch(() => route.query, async (_, previous, onCleanup) => {
   .catalog-search { gap: .75rem; margin: .75rem 0 0; }
   .search-location, .search-category { grid-column: 1 / -1; }
   .search-field input[type='date'] { padding-inline: .5rem; }
+  .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .listing-grid { grid-template-columns: 1fr; }
 }
 
