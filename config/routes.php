@@ -7,6 +7,7 @@ use App\Controller\RentalController;
 use App\Controller\CategoryController;
 use App\Controller\CatalogController;
 use App\Controller\OwnerController;
+use App\Controller\HomeSupportController;
 
 return function (Router $router) {
     // ============================================
@@ -18,6 +19,9 @@ return function (Router $router) {
     $router->addRoute('/api/auth/logout', AuthApiController::class, 'logout', 'POST');
 
     $router->addRoute('/api/catalog', CatalogController::class, 'list', 'GET', 'public');
+    $router->addRoute('/api/home-support', HomeSupportController::class, 'showPublic', 'GET', 'public');
+    $router->addRoute('/api/admin/home-support', HomeSupportController::class, 'show', 'GET', 'admin');
+    $router->addRoute('/api/admin/home-support', HomeSupportController::class, 'update', 'PUT', 'admin');
     $router->addRoute('/api/catalog/{id}', CatalogController::class, 'show', 'GET', 'public');
     $router->addRoute('/api/catalog/{id}/photos/{photoId}', CatalogController::class, 'photo', 'GET', 'public');
     $router->addRoute('/api/catalog/{id}/quote', CatalogController::class, 'quote', 'POST');
